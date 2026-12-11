@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Leach Tank Schedule</title>
-<meta name="claude:search" content="A shared project schedule for Tank 4 and Tank 6 works. It has a dashboard with progress and upcoming tasks, a Gantt chart timeline, and an editable task list where tasks can be added, reordered, rescheduled and marked done. Similar to a construction or shutdown programme planner.">
+<title>Tank Schedule</title>
+<meta name="claude:search" content="A shared project schedule for tank works. It has a dashboard with progress and upcoming tasks, a Gantt chart timeline, and an editable task list where tasks can be added, reordered, rescheduled and marked done. Similar to a construction or shutdown programme planner.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
 <style>
@@ -166,6 +166,11 @@ td.c{white-space:nowrap}
 .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .acts .sp{flex:1}
 .hint{font-size:12.5px;color:var(--muted)}
+.trow{display:flex;gap:8px;align-items:center}
+.trow .field{flex:1;font-size:14px;color:var(--fg)}
+.trow .hint{white-space:nowrap;min-width:58px;text-align:right}
+.dlg hr{border:0;border-top:1px solid var(--line);margin:2px 0}
+.dlg h4{margin:0;font:600 15px var(--font-head);letter-spacing:.02em}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--accent);color:var(--accent-fg);padding:9px 14px;border-radius:8px;z-index:60;max-width:90vw;font-size:13px}
 #toast[hidden]{display:none}
 
@@ -182,10 +187,11 @@ td.c{white-space:nowrap}
   <div class="wrap">
     <div class="head">
       <div class="titles">
-        <h1>Leach Tank Schedule</h1>
-        <div class="sub">Tank 4 and Tank 6 works programme</div>
+        <h1>Tank Schedule</h1>
+        <div class="sub" id="sub">Works programme</div>
       </div>
       <div class="sync" id="sync" role="status"><i></i><span>Connecting</span></div>
+      <button class="btn" id="tanksBtn" type="button">Tanks</button>
       <button class="btn primary" id="addBtn" type="button">Add task</button>
     </div>
     <div class="tabs" role="tablist" id="tabs">
@@ -395,7 +401,7 @@ td.c{white-space:nowrap}
     // body
     G.forEach(function(g){
       var gs=Math.min.apply(null,g.tasks.map(function(t){return t.s})), ge=Math.max.apply(null,g.tasks.map(function(t){return t.endX}));
-      h+='<div class="row grp c'+g.ci+'"><div class="lab"><span class="dot" style="background:var(--tc)"></span><span class="t">'+esc(g.name)+'</span>'+(S.canWrite?'<button class="gadd" type="button" data-add-tank="'+esc(g.name)+'" title="Add task to '+esc(g.name)+'" aria-label="Add task to '+esc(g.name)+'">+</button>':'')+'</div><div class="cells" style="width:'+W+'px"><div class="span" style="left:'+(gs-minS)*dw+'px;width:'+(ge-gs)*dw+'px"></div></div></div>';
+      h+='<div class="row grp c'+g.ci+'"><div class="lab"><span class="dot" style="background:var(--tc)"></span><span class="t">'+esc(g.name)+'</span>'+(S.canWrite?'<button class="gadd" type="button" data-tanks="'+esc(g.name)+'" title="Rename or add tanks" aria-label="Rename or add tanks">&#9998;</button><button class="gadd" style="margin-left:4px" type="button" data-add-tank="'+esc(g.name)+'" title="Add task to '+esc(g.name)+'" aria-label="Add task to '+esc(g.name)+'">+</button>':'')+'</div><div class="cells" style="width:'+W+'px"><div class="span" style="left:'+(gs-minS)*dw+'px;width:'+(ge-gs)*dw+'px"></div></div></div>';
       g.tasks.forEach(function(t){
         var cls='bar'+(t.dur?'':' tbc')+(t.status==='In progress'?' prog':'')+(t.status==='Done'?' done':'');
         var left=(t.s-minS)*dw, w=Math.max(t.vis*dw-2,6);
@@ -450,7 +456,8 @@ td.c{white-space:nowrap}
     var D=derive(), G=groups(D);
     view.innerHTML=S.tab==='gantt'?renderGantt(D,G):S.tab==='tasks'?renderTasks(D,G):renderDashboard(D,G);
     view.setAttribute('aria-labelledby','tab-'+S.tab);
-    $('addBtn').disabled=!S.canWrite;
+    $('addBtn').disabled=!S.canWrite;$('tanksBtn').disabled=!S.canWrite;
+    $('sub').textContent=G.map(function(g){return g.name}).join(' \u00b7 ')||'Works programme';
     if(S.tab==='gantt'){var g2=$('gscroll');if(g2){if(sx!=null&&S.keepScroll){g2.scrollLeft=sx;g2.scrollTop=sy}else if(S.gmeta){g2.scrollLeft=Math.max(0,(S.gmeta.first-2-S.gmeta.minS)*S.gmeta.dw-4)}}}
     S.keepScroll=true;
     if(aid){var el=$(aid);if(el){el.focus();try{if(ss!=null)el.setSelectionRange(ss,ss)}catch(e){}}}
@@ -537,7 +544,7 @@ td.c{white-space:nowrap}
     var csv=rows.map(function(r){return r.map(q).join(',')}).join('\r\n');
     window.claude.use('downloads').then(function(dl){
       if(!dl){toast('Downloads are not available here');return}
-      return dl.save({filename:'leach-tank-schedule.csv',data:csv}).then(function(){toast('Saved')},function(e){if(e&&e.code!=='declined')toast('Could not save the file')});
+      return dl.save({filename:'tank-schedule.csv',data:csv}).then(function(){toast('Saved')},function(e){if(e&&e.code!=='declined')toast('Could not save the file')});
     });
   }
 
@@ -608,14 +615,59 @@ td.c{white-space:nowrap}
     }).then(function(buf){
       return window.claude.use('downloads').then(function(dl){
         if(!dl){toast('Downloads are not available here');return}
-        return dl.save({filename:'Leach Tank Gantt Schedule.xlsx',data:new Uint8Array(buf)}).then(function(){toast('Excel file ready')},function(e){if(e&&e.code!=='declined')toast('Could not save the file')});
+        return dl.save({filename:'Tank Schedule.xlsx',data:new Uint8Array(buf)}).then(function(){toast('Excel file ready')},function(e){if(e&&e.code!=='declined')toast('Could not save the file')});
       });
     }).catch(function(e){toast('Excel export failed: '+((e&&e.message)||'try again'))});
   }
 
+  // ---------- tanks: rename and add ----------
+  function sameName(a,b){return a.trim().toLowerCase()===b.trim().toLowerCase()}
+  function renameTank(from,to){
+    to=to.trim();
+    if(!to||to===from) return Promise.resolve(false);
+    var clash=groups(derive()).some(function(g){return g.name!==from&&sameName(g.name,to)});
+    if(clash){toast('A tank called "'+to+'" already exists');return Promise.resolve(false)}
+    var ts=S.tasks.filter(function(t){return (t.tank||'Unassigned')===from});
+    return Promise.all(ts.map(function(t){var d=clean(t);d.tank=to;return save(t.id,d)})).then(function(){toast('Renamed to '+to);return true},function(){return false});
+  }
+  function openTanks(focus){
+    var G=groups(derive()), names=G.map(function(g){return g.name});
+    var last=G.length?G[G.length-1].tasks[G[G.length-1].tasks.length-1]:null;
+    var h='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ttitle"><h3 id="ttitle">Tanks</h3>';
+    G.forEach(function(g,i){
+      h+='<form class="trow" data-i="'+i+'"><input class="field" id="tn-'+i+'" value="'+esc(g.name)+'" aria-label="Name of '+esc(g.name)+'" required><button class="btn sm" type="submit">Rename</button><span class="hint num">'+plural(g.tasks.length,'task')+'</span></form>';
+    });
+    if(!G.length) h+='<div class="hint">No tanks yet. Add the first one below.</div>';
+    h+='<hr><h4>Add a tank</h4><div class="hint">A tank appears once it has a task, so enter its first task.</div>';
+    h+='<form id="tk-add" style="display:flex;flex-direction:column;gap:12px">';
+    h+='<label>Tank name<input class="field" id="na-tank" required placeholder="Tank 7"></label>';
+    h+='<label>First task<input class="field" id="na-task" required placeholder="Mobilise crew to site"></label>';
+    h+='<div class="two"><label>Start date<input class="field" id="na-start" type="date" required value="'+iso(last?Math.max.apply(null,derive().map(function(x){return x.last}))+1:today())+'"></label>';
+    h+='<label>Duration in days<input class="field" id="na-dur" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Not set"></label></div>';
+    h+='<div class="acts"><button class="btn primary" type="submit">Add tank</button><span class="sp"></span><button class="btn" type="button" data-close="1">Done</button></div></form></div>';
+    var m=$('modal');m.innerHTML=h;m.hidden=false;m.dataset.id='';
+    m.querySelectorAll('form.trow').forEach(function(f){
+      f.addEventListener('submit',function(ev){
+        ev.preventDefault();
+        var i=+f.dataset.i, v=f.querySelector('input').value;
+        renameTank(names[i],v).then(function(ok){if(ok)openTanks()});
+      });
+    });
+    $('tk-add').addEventListener('submit',function(ev){
+      ev.preventDefault();
+      var tk=$('na-tank').value.trim(), nm=$('na-task').value.trim(), st=$('na-start').value, d=parseFloat($('na-dur').value);
+      if(!tk||!nm||isNaN(toDay(st))){toast('Add a tank name, first task and start date');return}
+      if(names.some(function(x){return sameName(x,tk)})){toast('A tank called "'+tk+'" already exists');return}
+      var order=(S.tasks.length?Math.max.apply(null,S.tasks.map(function(x){return x.order||0})):0)+1;
+      save(newId(),clean({tank:tk,name:nm,duration:isNaN(d)?null:d,start:st,status:'Not started',notes:'',order:order})).then(function(){toast('Added '+tk);openTanks()},function(){});
+    });
+    var idx=focus?names.indexOf(focus):-1;
+    setTimeout(function(){var f=$(idx>=0?'tn-'+idx:(G.length?'na-tank':'na-tank'));if(f){f.focus();if(idx>=0)f.select()}},0);
+  }
+
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,[data-tanks]');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -629,6 +681,7 @@ td.c{white-space:nowrap}
     if(t.dataset.close){closeModal();return}
     if(t.id==='exportBtn'){exportCsv();return}
     if(t.id==='xlsxBtn'){exportXlsx();return}
+    if(t.id==='tanksBtn'||t.dataset.tanks){openTanks(t.dataset.tanks);return}
     if(t.id==='addBtn'){openModal(null);return}
   });
   document.addEventListener('change',function(ev){
