@@ -85,7 +85,8 @@ h2{font:600 15px/1.2 var(--font-head);letter-spacing:.04em;text-transform:upperc
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--line);min-width:0}
 .list li:first-child{border-top:0}
-.list .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .n{flex:1;min-width:0;overflow-wrap:anywhere}
+.list.scroll{max-height:480px;overflow-y:auto}
 .list .n small{display:block;color:var(--muted);font-size:12px}
 .list button.row{all:unset;display:flex;align-items:center;gap:10px;width:100%;cursor:pointer;min-width:0}
 .list li:hover{background:var(--surface2)}
@@ -105,9 +106,9 @@ select.field{padding-right:4px}
 /* gantt */
 .gscroll{overflow:auto;max-height:74vh;min-height:260px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .rows{position:relative}
-.row{display:flex;height:32px;border-top:1px solid var(--line)}
-.row .lab{position:sticky;left:0;z-index:3;flex:none;width:var(--lw);background:var(--surface);border-right:1px solid var(--line2);display:flex;align-items:center;gap:8px;padding:0 10px;text-align:left;cursor:pointer;border-top:0;border-bottom:0;border-left:0;overflow:hidden;white-space:nowrap}
-.row .lab span.t{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.row{display:flex;min-height:32px;border-top:1px solid var(--line)}
+.row .lab{position:sticky;left:0;z-index:3;flex:none;width:var(--lw);background:var(--surface);border-right:1px solid var(--line2);display:flex;align-items:center;gap:8px;padding:5px 10px;line-height:1.25;text-align:left;cursor:pointer;border-top:0;border-bottom:0;border-left:0;white-space:normal}
+.row .lab span.t{min-width:0;flex:1;overflow-wrap:anywhere}
 .row .lab:hover{background:var(--surface2)}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--line2)}
 .dot.p{background:var(--warn)} .dot.d{background:var(--good)}
@@ -124,7 +125,7 @@ select.field{padding-right:4px}
 .drow .d{flex:none;height:22px;line-height:22px;text-align:center;font-size:10.5px;color:var(--muted);overflow:hidden}
 .drow .d.we{background:var(--we)}
 .drow .d.td{background:var(--today);color:#fff;font-weight:600;border-radius:3px}
-.row.grp{background:var(--surface2);height:30px}
+.row.grp{background:var(--surface2);min-height:30px}
 .row.grp .lab{background:var(--surface2);font:600 13px var(--font-head);letter-spacing:.03em;cursor:default}
 .row.grp .lab:hover{background:var(--surface2)}
 .row.grp .cells{background-image:none}
@@ -239,7 +240,7 @@ td.c{white-space:nowrap}
   setInterval(function(){if(subs.length&&!document.hidden)load().catch(function(){})},20000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&subs.length)load().catch(function(){})});
   var downloads={save:function(o){return new Promise(function(res){
-    var a=document.createElement('a'),u=URL.createObjectURL(new Blob([o.data],{type:'text/csv'}));
+    var a=document.createElement('a'),u=URL.createObjectURL(new Blob([o.data],{type:/\.xlsx$/i.test(o.filename)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv'}));
     a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);res();})}};
   window.claude={use:function(n){return Promise.resolve(n==='db'?db:n==='downloads'?downloads:null)}};
 })();
@@ -334,7 +335,7 @@ td.c{white-space:nowrap}
 
     // up next & attention
     var open=D.filter(function(t){return t.status!=='Done'});
-    var next=open.filter(function(t){return t.last>=td}).sort(function(a,b){return a.s-b.s||a.order-b.order}).slice(0,7);
+    var next=open.filter(function(t){return t.last>=td}).sort(function(a,b){return a.s-b.s||a.order-b.order});
     var att=[];
     open.forEach(function(t){
       if(t.last<td) att.push({t:t,k:'bad',lab:'Overdue by '+plural(td-t.last,'day')});
@@ -343,15 +344,15 @@ td.c{white-space:nowrap}
     att.sort(function(a,b){return a.t.s-b.t.s});
     var tbcOpen=tbc.filter(function(t){return t.status!=='Done'});
     h+='<div class="grid2">';
-    h+='<div><h2>Up next</h2><div class="panel"><ul class="list">';
+    h+='<div><h2>Up next</h2><div class="panel"><ul class="list scroll">';
     if(!next.length) h+='<li><span class="n">Nothing scheduled ahead.</span></li>';
     next.forEach(function(t){
       var lab=t.status==='In progress'?['In progress','warn']:(t.s<td?['Late start','warn']:(t.s===td?['Starts today','good']:['In '+plural(t.s-td,'day'),'']));
       h+='<li><button class="row" data-edit="'+esc(t.id)+'"><span class="sw '+tankClass(G,t.tank)+'" style="background:var(--tc)"></span><span class="n">'+esc(t.name)+'<small class="num">'+esc(t.tank)+' · '+fmt(t.s)+(t.dur?' · '+numFmt(t.dur)+' d':'')+'</small></span><span class="pill '+lab[1]+'">'+lab[0]+'</span></button></li>';
     });
     h+='</ul></div></div>';
-    h+='<div><h2>Needs attention</h2><div class="panel"><ul class="list">';
-    var shown=0, MAX=7;
+    h+='<div><h2>Needs attention</h2><div class="panel"><ul class="list scroll">';
+    var shown=0, MAX=1e9;
     att.forEach(function(a){ if(shown<MAX){shown++;h+='<li><button class="row" data-edit="'+esc(a.t.id)+'"><span class="n">'+esc(a.t.name)+'<small>'+esc(a.t.tank)+' · '+fmt(a.t.s)+'</small></span><span class="pill '+a.k+'">'+a.lab+'</span></button></li>'}});
     tbcOpen.forEach(function(t){ if(shown<MAX){shown++;h+='<li><button class="row" data-edit="'+esc(t.id)+'"><span class="n">'+esc(t.name)+'<small>'+esc(t.tank)+' · '+fmt(t.s)+'</small></span><span class="pill">Set duration</span></button></li>'}});
     if(!shown) h+='<li><span class="n">Nothing needs attention.</span></li>';
@@ -373,10 +374,12 @@ td.c{white-space:nowrap}
     var h='<div class="toolbar">';
     h+='<div class="seg" role="group" aria-label="Zoom">'+['compact','normal','wide'].map(function(z){return '<button type="button" data-zoom="'+z+'" aria-pressed="'+(S.v.zoom===z)+'">'+z[0].toUpperCase()+z.slice(1)+'</button>'}).join('')+'</div>';
     h+='<div class="seg" role="group" aria-label="Range"><button type="button" data-range="fit" aria-pressed="'+(S.v.range==='fit')+'">Fit tasks</button><button type="button" data-range="2027" aria-pressed="'+(S.v.range==='2027')+'">Through Dec 2027</button></div>';
-    h+='<button class="btn sm" type="button" data-jump="today">Jump to today</button><button class="btn sm" type="button" data-jump="start">Jump to first task</button>';
+    h+='<button class="btn sm" type="button" data-jump="today">Jump to today</button><button class="btn sm" type="button" data-jump="start">Jump to first task</button><button class="btn sm" type="button" id="xlsxBtn">Download Excel</button>';
     h+='<span class="sp"></span><div class="legend"><span><i style="background:var(--c1)"></i>Duration set</span><span><i style="background:color-mix(in srgb,var(--c1) 26%,var(--surface));border:1px dashed var(--c1)"></i>Duration not set</span><span><i style="background:var(--c1);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 3px,transparent 3px 6px)"></i>In progress</span><span><i style="background:var(--c1);opacity:.5"></i>Done</span></div>';
     h+='</div>';
-    h+='<div class="gscroll" id="gscroll"><div class="rows" style="--dw:'+dw+'px;--off:'+off+';width:calc(var(--lw) + '+W+'px)">';
+    var longest=Math.max.apply(null,D.map(function(t){return t.name.length}).concat(G.map(function(g){return g.name.length})));
+    var lw=window.innerWidth<=640?150:Math.max(230,Math.min(460,Math.round(longest*6.6+52)));
+    h+='<div class="gscroll" id="gscroll" style="--lw:'+lw+'px"><div class="rows" style="--dw:'+dw+'px;--off:'+off+';width:calc(var(--lw) + '+W+'px)">';
     // header
     h+='<div class="hdr"><div class="row" style="display:flex"><div class="corner">Task</div><div class="stack2" style="width:'+W+'px">';
     var mh='',i=0;
@@ -413,7 +416,7 @@ td.c{white-space:nowrap}
     h+='<input class="field" id="q" type="search" placeholder="Search tasks" value="'+esc(v.q)+'" style="flex:1 1 180px;max-width:320px" aria-label="Search tasks">';
     h+='<select class="field" id="ftank" aria-label="Filter by tank"><option value="all">All tanks</option>'+G.map(function(g){return '<option'+(v.tank===g.name?' selected':'')+' value="'+esc(g.name)+'">'+esc(g.name)+'</option>'}).join('')+'</select>';
     h+='<select class="field" id="fstatus" aria-label="Filter by status"><option value="all">All statuses</option>'+STATUSES.map(function(s){return '<option'+(v.status===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select>';
-    h+='<span class="sp"></span><button class="btn" type="button" id="exportBtn">Export CSV</button></div>';
+    h+='<span class="sp"></span><button class="btn" type="button" id="exportBtn">Export CSV</button><button class="btn" type="button" id="xlsxBtn">Download Excel</button></div>';
     if(!D.length) return h+emptyView();
     h+='<div class="panel tscroll"><table><thead><tr><th>Order</th><th>Task</th><th>Duration</th><th>Start</th><th>Finish</th><th>Status</th><th></th></tr></thead><tbody>';
     var any=false;
@@ -538,9 +541,81 @@ td.c{white-space:nowrap}
     });
   }
 
+  // ---------- Excel export ----------
+  var TCOL=['2F6FDE','13866F','8A5CD6','C2570C','0E7490','BE185D'];
+  function mixW(h,t){function m(i){var v=parseInt(h.substr(i,2),16);return ('0'+Math.round(v+(255-v)*t).toString(16)).slice(-2)}return (m(0)+m(2)+m(4)).toUpperCase()}
+  function loadExcelJS(){return new Promise(function(res,rej){
+    if(window.ExcelJS) return res(window.ExcelJS);
+    var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    sc.onload=function(){res(window.ExcelJS)};sc.onerror=function(){rej(new Error('Could not load the Excel library'))};document.head.appendChild(sc)})}
+  function exportXlsx(){
+    var D=derive(),G=groups(D);
+    if(!D.length){toast('No tasks to export');return}
+    toast('Preparing Excel file');
+    loadExcelJS().then(function(EX){
+      var minS=Math.min.apply(null,D.map(function(t){return t.s}))-1, maxS=Math.max.apply(null,D.map(function(t){return t.last}))+2, n=maxS-minS+1, FIX=6;
+      var wb=new EX.Workbook(), ws=wb.addWorksheet('Gantt',{views:[{state:'frozen',xSplit:FIX,ySplit:3}]});
+      function fill(c,hex){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+hex}}}
+      var line={style:'thin',color:{argb:'FFDCE1EA'}}, bd={top:line,left:line,bottom:line,right:line};
+      var longest=Math.max.apply(null,D.map(function(t){return t.name.length}));
+      [8,Math.min(70,Math.max(30,longest+2)),10,13,13,13].forEach(function(w,i){ws.getColumn(i+1).width=w});
+      for(var k=0;k<n;k++) ws.getColumn(FIX+1+k).width=3.4;
+      // header
+      ['Tank','Task','Duration (days)','Start','Finish','Status'].forEach(function(t,i){var c=ws.getCell(3,i+1);c.value=t});
+      var i0=0;
+      while(i0<n){var d0=new Date((minS+i0)*DAY),mo=d0.getUTCMonth(),c0=0;
+        while(i0+c0<n&&new Date((minS+i0+c0)*DAY).getUTCMonth()===mo)c0++;
+        var cell=ws.getCell(1,FIX+1+i0);cell.value=d0.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+        if(c0>1) ws.mergeCells(1,FIX+1+i0,1,FIX+i0+c0);
+        i0+=c0}
+      for(var k2=0;k2<n;k2++){var dd=new Date((minS+k2)*DAY);
+        var c2=ws.getCell(2,FIX+1+k2);c2.value=dd;c2.numFmt='d';
+        ws.getCell(3,FIX+1+k2).value='SMTWTFS'.charAt(dd.getUTCDay())}
+      for(var r=1;r<=3;r++)for(var c=1;c<=FIX+n;c++){var h=ws.getCell(r,c);fill(h,'1F2A44');h.font={bold:true,color:{argb:'FFFFFFFF'},size:10};h.alignment={horizontal:c>FIX||c>=3?'center':'left',vertical:'middle'}}
+      ws.getRow(3).height=18;
+      // body
+      var row=4;
+      G.forEach(function(g){
+        var base=TCOL[(g.ci-1)%6];
+        for(var c=1;c<=FIX+n;c++){var gc=ws.getCell(row,c);fill(gc,'E8ECF3')}
+        ws.getCell(row,1).value=g.name;ws.getCell(row,1).font={bold:true,color:{argb:'FF1F2A44'}};
+        row++;
+        g.tasks.forEach(function(t){
+          var v=[g.name,t.name,t.dur||'',new Date(t.s*DAY),new Date(t.last*DAY),t.status];
+          v.forEach(function(x,i){var c=ws.getCell(row,i+1);c.value=x;c.border=bd;c.font={size:10};
+            if(i===3||i===4)c.numFmt='ddd d mmm';if(i>=2)c.alignment={horizontal:'center'}});
+          var col=t.status==='Done'?mixW(base,.55):(t.dur?base:mixW(base,.7));
+          for(var k=0;k<n;k++){var day=minS+k,c=ws.getCell(row,FIX+1+k);c.border=bd;
+            var wd=new Date(day*DAY).getUTCDay();
+            if(day>=t.s&&day<=t.last){fill(c,col);if(!t.dur)c.value='?';c.font={size:8,color:{argb:'FF'+base}};c.alignment={horizontal:'center'}}
+            else if(wd===0||wd===6){fill(c,'F1F3F7')}}
+          row++;
+        });
+      });
+      // legend
+      row++;ws.getCell(row,2).value='Legend';ws.getCell(row,2).font={bold:true};row++;
+      G.forEach(function(g){var base=TCOL[(g.ci-1)%6];fill(ws.getCell(row,1),base);ws.getCell(row,2).value=g.name+' - duration set';row++;
+        fill(ws.getCell(row,1),mixW(base,.7));ws.getCell(row,2).value=g.name+' - duration not set (1-day marker, ?)';row++;
+        fill(ws.getCell(row,1),mixW(base,.55));ws.getCell(row,2).value=g.name+' - done';row++});
+      ws.getCell(row,2).value='Finish is the last day worked. A 1-day task starts and finishes on the same date.';ws.getCell(row,2).font={italic:true,size:9};
+      ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+      // plain task list sheet
+      var ts=wb.addWorksheet('Tasks',{views:[{state:'frozen',ySplit:1}]});
+      ts.columns=[{header:'Tank',width:10},{header:'Task',width:Math.min(70,longest+2)},{header:'Duration (days)',width:15},{header:'Start',width:14},{header:'Finish',width:14},{header:'Status',width:14},{header:'Notes',width:40}];
+      ts.getRow(1).eachCell(function(c){fill(c,'1F2A44');c.font={bold:true,color:{argb:'FFFFFFFF'}}});
+      G.forEach(function(g){g.tasks.forEach(function(t){var r=ts.addRow([g.name,t.name,t.dur||null,new Date(t.s*DAY),new Date(t.last*DAY),t.status,t.notes]);r.getCell(4).numFmt='ddd d mmm yyyy';r.getCell(5).numFmt='ddd d mmm yyyy'})});
+      return wb.xlsx.writeBuffer();
+    }).then(function(buf){
+      return window.claude.use('downloads').then(function(dl){
+        if(!dl){toast('Downloads are not available here');return}
+        return dl.save({filename:'Leach Tank Gantt Schedule.xlsx',data:new Uint8Array(buf)}).then(function(){toast('Excel file ready')},function(e){if(e&&e.code!=='declined')toast('Could not save the file')});
+      });
+    }).catch(function(e){toast('Excel export failed: '+((e&&e.message)||'try again'))});
+  }
+
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#addBtn');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -553,6 +628,7 @@ td.c{white-space:nowrap}
     if(t.dataset.mv){move(t.dataset.id,t.dataset.mv);return}
     if(t.dataset.close){closeModal();return}
     if(t.id==='exportBtn'){exportCsv();return}
+    if(t.id==='xlsxBtn'){exportXlsx();return}
     if(t.id==='addBtn'){openModal(null);return}
   });
   document.addEventListener('change',function(ev){
