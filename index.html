@@ -54,6 +54,25 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:hover{color:var(--fg)}
 
+.dlg.wide{max-width:680px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.dlg .checks label{flex-direction:row;align-items:center;gap:6px;font-size:13.5px;color:var(--fg)}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.shot{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.shot img{width:100%;height:150px;object-fit:cover;object-position:top left;border-radius:4px;border:1px solid var(--line);background:var(--surface2)}
+.shot .cap{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.shot .cap b{flex:1 1 100%;font-size:13px}
+.snap{position:absolute;left:0;top:0;z-index:-1;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.45}
+.snap .toolbar,.snap .bulk,.snap .gadd,.snap .mv,.snap .btn{display:none!important}
+.snap .gscroll{overflow:visible;max-height:none;min-height:0}
+.snap .hdr,.snap .row .lab,.snap .hdr .corner{position:static}
+.snap select{appearance:none;-webkit-appearance:none;background-image:none}
+.snap .bar.tbc{background:var(--surface2)}
+.snaphead{display:flex;align-items:center;gap:14px;background:var(--brand);color:#fff;padding:12px 20px}
+.snaphead img{height:36px;width:auto;display:block}
+.snaphead b{font:600 20px var(--font-head);display:block}
+.snaphead span{display:block;font-size:12px;opacity:.78}
+.snapbody{padding:20px}
 .dlg textarea.field{resize:vertical;line-height:1.4;font-size:13px}
 .bulk{padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:12px}
 .bulkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
@@ -266,7 +285,7 @@ td.c{white-space:nowrap}
   setInterval(function(){if(subs.length&&!document.hidden)load().catch(function(){})},20000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&subs.length)load().catch(function(){})});
   var downloads={save:function(o){return new Promise(function(res){
-    var a=document.createElement('a'),u=URL.createObjectURL(new Blob([o.data],{type:/\.xlsx$/i.test(o.filename)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv'}));
+    var a=document.createElement('a'),u=URL.createObjectURL(new Blob([o.data],{type:/\.xlsx$/i.test(o.filename)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.png$/i.test(o.filename)?'image/png':'text/csv'}));
     a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);res();})}};
   window.claude={use:function(n){return Promise.resolve(n==='db'?db:n==='downloads'?downloads:null)}};
 })();
@@ -418,7 +437,7 @@ td.c{white-space:nowrap}
     h+='<span class="sp"></span><div class="legend"><span><i style="background:var(--c1)"></i>Duration set</span><span><i style="background:color-mix(in srgb,var(--c1) 26%,var(--surface));border:1px dashed var(--c1)"></i>Duration not set</span><span><i style="background:var(--c1);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 3px,transparent 3px 6px)"></i>In progress</span><span><i style="background:var(--c1);opacity:.5"></i>Done</span></div>';
     h+='</div>';
     var longest=Math.max.apply(null,D.map(function(t){return t.name.length}).concat(G.map(function(g){return g.name.length})));
-    var lw=window.innerWidth<=640?150:Math.max(230,Math.min(460,Math.round(longest*6.6+52)));
+    var lw=(window.innerWidth<=640&&!S.snap)?150:Math.max(230,Math.min(460,Math.round(longest*6.6+52)));
     h+='<div class="gscroll" id="gscroll" style="--lw:'+lw+'px"><div class="rows" style="--dw:'+dw+'px;--off:'+off+';width:calc(var(--lw) + '+W+'px)">';
     // header
     h+='<div class="hdr"><div class="row" style="display:flex"><div class="corner">Task</div><div class="stack2" style="width:'+W+'px">';
@@ -748,65 +767,97 @@ td.c{white-space:nowrap}
     setTimeout(function(){var f=$(idx>=0?'tn-'+idx:(G.length?'na-tank':'na-tank'));if(f){f.focus();if(idx>=0)f.select()}},0);
   }
 
-  // ---------- email ----------
-  function buildMail(){
-    var D=derive(),G=groups(D);
-    if(!D.length) return {subject:'Tank Schedule',body:'No tasks yet.'};
-    var first=Math.min.apply(null,D.map(function(t){return t.s})), last=Math.max.apply(null,D.map(function(t){return t.last}));
-    var done=D.filter(function(t){return t.status==='Done'}).length, prog=D.filter(function(t){return t.status==='In progress'}).length;
-    var sd=0,sn=0,sh=0,shSet=false;D.forEach(function(t){sd+=t.day||0;sn+=t.night||0;if(t.hours!=null){sh+=t.hours;shSet=true}});
-    var L=['Tank Schedule','Programme: '+fmtL(first)+' to '+fmtL(last)+' ('+plural(last-first+1,'day')+')',
-      'Tasks: '+D.length+' ('+done+' done, '+prog+' in progress, '+(D.length-done-prog)+' not started)',
-      'Shifts: '+sd+' day, '+sn+' night'+(shSet?', '+numFmt(sh)+' shift hours':''),''];
-    G.forEach(function(g){
-      var gs=Math.min.apply(null,g.tasks.map(function(t){return t.s})), ge=Math.max.apply(null,g.tasks.map(function(t){return t.last}));
-      L.push(g.name+' ('+plural(g.tasks.length,'task')+', '+fmtS(gs)+' to '+fmtS(ge)+')');
-      g.tasks.forEach(function(t){
-        L.push('- '+fmtS(t.s)+(t.last>t.s?' to '+fmtS(t.last):'')+': '+t.name+' ('+(t.dur?numFmt(t.dur)+' d':'duration not set')+(t.day!=null||t.night!=null?'; '+(t.day||0)+' day / '+(t.night||0)+' night':'')+(t.status!=='Not started'?'; '+t.status:'')+')');
-      });
-      L.push('');
-    });
-    return {subject:'Tank Schedule: '+G.map(function(g){return g.name}).join(', '),body:L.join('\n').replace(/\s+$/,'')};
+  // ---------- email with screen images ----------
+  var SCREENS=[['dashboard','Dashboard'],['gantt','Gantt chart'],['tasks','Tasks'],['shifts','Shift hours']];
+  function screenLabel(k){for(var i=0;i<SCREENS.length;i++)if(SCREENS[i][0]===k)return SCREENS[i][1];return k}
+  function loadH2C(){return new Promise(function(res,rej){
+    if(window.html2canvas) return res(window.html2canvas);
+    var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    sc.onload=function(){res(window.html2canvas)};sc.onerror=function(){rej(new Error('Could not load the screenshot library'))};document.head.appendChild(sc)})}
+  function snapOne(h2c,key){
+    var D=derive(),G=groups(D), keep={zoom:S.v.zoom,range:S.v.range,tank:S.v.tank,status:S.v.status,q:S.v.q,gm:S.gmeta};
+    S.snap=true;S.v.zoom='compact';S.v.range='fit';S.v.tank='all';S.v.status='all';S.v.q='';
+    var html;
+    try{html=key==='gantt'?renderGantt(D,G):key==='tasks'?renderTasks(D,G):key==='shifts'?renderShifts(D,G):renderDashboard(D,G)}
+    finally{S.snap=false;S.v.zoom=keep.zoom;S.v.range=keep.range;S.v.tank=keep.tank;S.v.status=keep.status;S.v.q=keep.q;S.gmeta=keep.gm}
+    var box=document.createElement('div');box.className='snap';box.id='snapbox';
+    box.style.width=key==='gantt'?'max-content':'1100px';box.style.minWidth='900px';
+    box.innerHTML='<div class="snaphead"><img src="logo.png" alt=""><div><b>Tank Schedule</b><span>'+esc(screenLabel(key))+' · '+fmtL(today())+'</span></div></div><div class="snapbody">'+html+'</div>';
+    document.body.appendChild(box);
+    var bg=getComputedStyle(document.body).backgroundColor;
+    return new Promise(function(r){requestAnimationFrame(function(){setTimeout(r,60)})}).then(function(){
+      return h2c(box,{scale:1.5,backgroundColor:bg,useCORS:true,logging:false})
+    }).then(function(c){box.remove();return c},function(e){box.remove();throw e});
   }
+  function canvasBlob(c){return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error('Could not make the image'))},'image/png')})}
   function openEmail(){
-    var m=buildMail(), to='';
+    var subj='Tank Schedule: '+groups(derive()).map(function(g){return g.name}).join(', '), to='';
     try{to=localStorage.getItem('lts-mail-to')||''}catch(e){}
-    var h='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h3 id="mtitle">Email the schedule</h3>';
+    S.shots=[];
+    var h='<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h3 id="mtitle">Email the schedule as screens</h3>';
     h+='<label>To<input class="field" id="m-to" type="text" inputmode="email" autocomplete="email" placeholder="name@company.com, name2@company.com" value="'+esc(to)+'"></label>';
-    h+='<label>Subject<input class="field" id="m-sub" value="'+esc(m.subject)+'"></label>';
-    h+='<label>Message<textarea class="field" id="m-body" rows="12">'+esc(m.body)+'</textarea></label>';
-    h+='<div class="hint">Open email app, Gmail or Outlook web start a new message with the text above. Email cannot attach files automatically, so download the Excel Gantt and attach it. Gmail and Outlook web fit the whole list; the desktop email app may shorten it.</div>';
-    h+='<div class="acts"><button class="btn primary" type="button" id="mailOpen">Open email app</button><button class="btn" type="button" id="mailGmail">Gmail</button><button class="btn" type="button" id="mailOutlook">Outlook web</button></div><div class="acts"><button class="btn" type="button" id="mailXlsx">Download Excel</button><button class="btn" type="button" id="mailCopy">Copy text</button><span class="sp"></span><button class="btn" type="button" data-close="1">Close</button></div></div>';
+    h+='<label>Subject<input class="field" id="m-sub" value="'+esc(subj)+'"></label>';
+    h+='<label>Message<textarea class="field" id="m-body" rows="3">Hi,\n\nHere is the latest Tank Schedule.</textarea></label>';
+    h+='<h4>1. Choose screens</h4><div class="checks">'+SCREENS.map(function(x,i){return '<label><input type="checkbox" class="m-pick" value="'+x[0]+'"'+(i<2?' checked':'')+'>'+x[1]+'</label>'}).join('')+'<label><input type="checkbox" id="m-comb" checked>Also join them into one image</label></div>';
+    h+='<div class="acts"><button class="btn primary" type="button" id="mailMake">Create images</button><span class="hint" id="m-st"></span></div>';
+    h+='<div class="shots" id="m-shots"></div>';
+    h+='<h4>2. Send</h4><div class="hint">Opening a new message copies the first image for you. Press Ctrl+V (Cmd+V on Mac) in the message to paste it. Email links cannot attach files, so for more images use Copy image or Download PNG on each one.</div>';
+    h+='<div class="acts"><button class="btn primary" type="button" id="mailOpen">Open email app</button><button class="btn" type="button" id="mailGmail">Gmail</button><button class="btn" type="button" id="mailOutlook">Outlook web</button><span class="sp"></span><button class="btn" type="button" id="mailXlsx">Download Excel</button><button class="btn" type="button" data-close="1">Close</button></div></div>';
     var el=$('modal');el.innerHTML=h;el.hidden=false;el.dataset.id='';
     setTimeout(function(){$('m-to').focus()},0);
   }
+  function mailMake(){
+    var picks=[].slice.call(document.querySelectorAll('.m-pick')).filter(function(x){return x.checked}).map(function(x){return x.value});
+    if(!picks.length){toast('Choose at least one screen');return}
+    var st=$('m-st'), btn=$('mailMake'), combine=$('m-comb').checked&&picks.length>1;
+    btn.disabled=true;st.textContent='Creating images...';
+    var cans=[];
+    loadH2C().then(function(h2c){
+      var p=Promise.resolve();
+      picks.forEach(function(k){p=p.then(function(){st.textContent='Creating '+screenLabel(k)+'...';return snapOne(h2c,k)}).then(function(c){cans.push({key:k,name:screenLabel(k),canvas:c})})});
+      return p;
+    }).then(function(){
+      var list=cans.slice();
+      if(combine){
+        var gap=24, W=Math.max.apply(null,cans.map(function(x){return x.canvas.width})), H=cans.reduce(function(a,x){return a+x.canvas.height},0)+gap*(cans.length-1);
+        var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor;g.fillRect(0,0,W,H);
+        var y=0;cans.forEach(function(x){g.drawImage(x.canvas,0,y);y+=x.canvas.height+gap});
+        list.unshift({key:'all',name:'All screens in one image',canvas:c});
+      }
+      return Promise.all(list.map(function(x){return canvasBlob(x.canvas).then(function(b){return {name:x.name,w:x.canvas.width,h:x.canvas.height,blob:b,url:URL.createObjectURL(b)}})}));
+    }).then(function(shots){
+      (S.shots||[]).forEach(function(x){URL.revokeObjectURL(x.url)});
+      S.shots=shots;
+      $('m-shots').innerHTML=shots.map(function(x,i){return '<div class="shot"><img src="'+x.url+'" alt="'+esc(x.name)+'"><div class="cap"><b>'+esc(x.name)+'</b><button class="btn sm" type="button" data-copy="'+i+'">Copy image</button><button class="btn sm" type="button" data-dl="'+i+'">Download PNG</button></div></div>'}).join('');
+      st.textContent=plural(shots.length,'image')+' ready';
+    }).catch(function(e){st.textContent='';toast('Could not create images: '+((e&&e.message)||'try again'))}).then(function(){btn.disabled=false});
+  }
+  function copyShot(i){
+    var x=(S.shots||[])[i]; if(!x) return Promise.resolve(false);
+    if(!(navigator.clipboard&&window.ClipboardItem)){toast('This browser cannot copy images. Use Download PNG.');return Promise.resolve(false)}
+    return navigator.clipboard.write([new ClipboardItem({'image/png':x.blob})]).then(function(){toast('Image copied. Paste it into your email with Ctrl+V.');return true},function(){toast('Could not copy. Use Download PNG.');return false});
+  }
+  function dlShot(i){
+    var x=(S.shots||[])[i]; if(!x) return;
+    var name='Tank Schedule - '+x.name.replace(/[^A-Za-z0-9 ]/g,'').trim()+'.png';
+    window.claude.use('downloads').then(function(dl){return dl?dl.save({filename:name,data:x.blob}):null}).then(function(){toast('Saved '+name)},function(e){if(e&&e.code!=='declined')toast('Could not save the image')});
+  }
   function mailOpen(kind){
+    if(!S.shots||!S.shots.length){toast('Create the images first');return}
     var to=$('m-to').value.trim(), sub=$('m-sub').value, body=$('m-body').value;
     try{localStorage.setItem('lts-mail-to',to)}catch(e){}
-    var list=to.split(/[,;\s]+/).filter(Boolean);
-    var web=kind==='gmail'||kind==='outlook', max=web?7500:1900;
-    function mk(b){
-      var e=encodeURIComponent;
-      if(kind==='gmail') return 'https://mail.google.com/mail/?view=cm&fs=1&to='+e(list.join(','))+'&su='+e(sub)+'&body='+e(b);
-      if(kind==='outlook') return 'https://outlook.office.com/mail/deeplink/compose?to='+e(list.join(';'))+'&subject='+e(sub)+'&body='+e(b);
-      return 'mailto:'+list.map(e).join(',')+'?subject='+e(sub)+'&body='+e(b);
-    }
-    var cut=false, url=mk(body);
-    while(url.length>max&&body.length>200){cut=true;var i=body.lastIndexOf('\n',Math.floor(body.length*.9));body=body.slice(0,i>0?i:Math.floor(body.length*.9));url=mk(body+'\n...')}
-    if(cut) url=mk(body+'\n... (list shortened, use Copy text for the full list)');
-    if(web){window.open(url,'_blank','noopener')}
+    var list=to.split(/[,;\s]+/).filter(Boolean), e=encodeURIComponent, url;
+    if(kind==='gmail') url='https://mail.google.com/mail/?view=cm&fs=1&to='+e(list.join(','))+'&su='+e(sub)+'&body='+e(body);
+    else if(kind==='outlook') url='https://outlook.office.com/mail/deeplink/compose?to='+e(list.join(';'))+'&subject='+e(sub)+'&body='+e(body);
+    else url='mailto:'+list.map(e).join(',')+'?subject='+e(sub)+'&body='+e(body);
+    copyShot(0);
+    if(kind==='gmail'||kind==='outlook'){window.open(url,'_blank','noopener')}
     else{var a=document.createElement('a');a.href=url;document.body.appendChild(a);a.click();a.remove()}
-    toast(cut?'Opened a new message. The list was shortened to fit, use Copy text for all of it.':'Opened a new message');
-  }
-  function mailCopy(){
-    var ta=$('m-body'), txt=ta.value;
-    function fallback(){ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Copied':'Select the text and copy it')}
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast('Copied')},fallback)}else fallback();
   }
 
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,#emailBtn,#mailOpen,#mailGmail,#mailOutlook,#mailCopy,#mailXlsx,[data-tanks]');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,#emailBtn,#mailOpen,#mailGmail,#mailOutlook,#mailMake,#mailXlsx,[data-copy],[data-dl],[data-tanks]');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -824,7 +875,9 @@ td.c{white-space:nowrap}
     if(t.id==='mailOpen'){mailOpen();return}
     if(t.id==='mailGmail'){mailOpen('gmail');return}
     if(t.id==='mailOutlook'){mailOpen('outlook');return}
-    if(t.id==='mailCopy'){mailCopy();return}
+    if(t.id==='mailMake'){mailMake();return}
+    if(t.dataset.copy!==undefined){copyShot(+t.dataset.copy);return}
+    if(t.dataset.dl!==undefined){dlShot(+t.dataset.dl);return}
     if(t.id==='mailXlsx'){exportXlsx();return}
     if(t.id==='bApply'){bulk(false);return}
     if(t.id==='bClear'){bulk(true);return}
