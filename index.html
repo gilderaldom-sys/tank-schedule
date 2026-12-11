@@ -201,6 +201,50 @@ td.c{white-space:nowrap}
 <div id="toast" role="status" hidden></div>
 
 <script>
+/* Supabase storage layer. Provides the same small database interface the page already uses,
+   backed by the "tasks" table in the Tank Schedule Supabase project. */
+(function(){
+  if(window.claude&&window.claude.use) return;
+  var BASE='https://zhfufkmvvigppecnhsgn.supabase.co/rest/v1/tasks';
+  var KEY='sb_publishable_tQmLQxrvq4H3VGTLrdxR8g_Ueec4zuu';
+  function hdr(extra){var h={apikey:KEY,'Content-Type':'application/json'};for(var k in extra)h[k]=extra[k];return h}
+  function toDoc(r){return {tank:r.tank,name:r.name,duration:r.duration==null?null:Number(r.duration),start:r.start_date,status:r.status,order:Number(r.sort_order),notes:r.notes||''}}
+  function toRow(id,d){return {id:id,tank:d.tank,name:d.name,duration:(typeof d.duration==='number'&&d.duration>0)?d.duration:null,start_date:d.start,status:d.status,sort_order:d.order,notes:d.notes||''}}
+  var rows={}, subs=[], last='';
+  function snap(){return {docs:Object.keys(rows).map(function(id){return {id:id,data:function(){return Object.assign({},rows[id])}}})}}
+  function emit(){subs.forEach(function(s){s.next(snap())})}
+  function fail(r){return r.text().then(function(t){var e=new Error(t||('HTTP '+r.status));e.code='http_'+r.status;throw e})}
+  function load(){
+    return fetch(BASE+'?select=*',{headers:hdr()}).then(function(r){return r.ok?r.json():fail(r)}).then(function(list){
+      var j=JSON.stringify(list); if(j===last) return; last=j;
+      rows={};list.forEach(function(r){rows[r.id]=toDoc(r)});emit();
+    });
+  }
+  function newId(){return 'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+  function docRef(id){
+    id=id||newId();
+    return {id:id,
+      set:function(d){var prev=rows[id];rows[id]=d;last='';emit();
+        return fetch(BASE+'?on_conflict=id',{method:'POST',headers:hdr({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(toRow(id,d))})
+          .then(function(r){if(!r.ok)return fail(r)}).catch(function(e){if(prev)rows[id]=prev;else delete rows[id];emit();throw e})},
+      delete:function(){var prev=rows[id];delete rows[id];last='';emit();
+        return fetch(BASE+'?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:hdr()})
+          .then(function(r){if(!r.ok)return fail(r)}).catch(function(e){if(prev)rows[id]=prev;emit();throw e})}};
+  }
+  var db={collection:function(){return {doc:docRef,onSnapshot:function(next,error){
+    var s={next:next,error:error};subs.push(s);
+    load().catch(function(e){if(error)error({code:'unavailable',message:e.message})});
+    return function(){subs=subs.filter(function(x){return x!==s})};
+  }}}};
+  setInterval(function(){if(subs.length&&!document.hidden)load().catch(function(){})},20000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&subs.length)load().catch(function(){})});
+  var downloads={save:function(o){return new Promise(function(res){
+    var a=document.createElement('a'),u=URL.createObjectURL(new Blob([o.data],{type:'text/csv'}));
+    a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);res();})}};
+  window.claude={use:function(n){return Promise.resolve(n==='db'?db:n==='downloads'?downloads:null)}};
+})();
+</script>
+<script>
 (function(){
   var DAY=86400000, STATUSES=['Not started','In progress','Done'];
   var S={tasks:[],loaded:false,canWrite:true,tab:'dashboard',db:null,
