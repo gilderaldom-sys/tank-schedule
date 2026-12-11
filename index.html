@@ -54,6 +54,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:hover{color:var(--fg)}
 
+.dlg textarea.field{resize:vertical;line-height:1.4;font-size:13px}
 .bulk{padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:12px}
 .bulkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .bulkgrid label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
@@ -208,6 +209,7 @@ td.c{white-space:nowrap}
         <div class="sub" id="sub">Works programme</div>
       </div>
       <div class="sync" id="sync" role="status"><i></i><span>Connecting</span></div>
+      <button class="btn" id="emailBtn" type="button">Email</button>
       <button class="btn" id="tanksBtn" type="button">Tanks</button>
       <button class="btn primary" id="addBtn" type="button">Add task</button>
     </div>
@@ -746,9 +748,65 @@ td.c{white-space:nowrap}
     setTimeout(function(){var f=$(idx>=0?'tn-'+idx:(G.length?'na-tank':'na-tank'));if(f){f.focus();if(idx>=0)f.select()}},0);
   }
 
+  // ---------- email ----------
+  function buildMail(){
+    var D=derive(),G=groups(D);
+    if(!D.length) return {subject:'Tank Schedule',body:'No tasks yet.'};
+    var first=Math.min.apply(null,D.map(function(t){return t.s})), last=Math.max.apply(null,D.map(function(t){return t.last}));
+    var done=D.filter(function(t){return t.status==='Done'}).length, prog=D.filter(function(t){return t.status==='In progress'}).length;
+    var sd=0,sn=0,sh=0,shSet=false;D.forEach(function(t){sd+=t.day||0;sn+=t.night||0;if(t.hours!=null){sh+=t.hours;shSet=true}});
+    var L=['Tank Schedule','Programme: '+fmtL(first)+' to '+fmtL(last)+' ('+plural(last-first+1,'day')+')',
+      'Tasks: '+D.length+' ('+done+' done, '+prog+' in progress, '+(D.length-done-prog)+' not started)',
+      'Shifts: '+sd+' day, '+sn+' night'+(shSet?', '+numFmt(sh)+' shift hours':''),''];
+    G.forEach(function(g){
+      var gs=Math.min.apply(null,g.tasks.map(function(t){return t.s})), ge=Math.max.apply(null,g.tasks.map(function(t){return t.last}));
+      L.push(g.name+' ('+plural(g.tasks.length,'task')+', '+fmtS(gs)+' to '+fmtS(ge)+')');
+      g.tasks.forEach(function(t){
+        L.push('- '+fmtS(t.s)+(t.last>t.s?' to '+fmtS(t.last):'')+': '+t.name+' ('+(t.dur?numFmt(t.dur)+' d':'duration not set')+(t.day!=null||t.night!=null?'; '+(t.day||0)+' day / '+(t.night||0)+' night':'')+(t.status!=='Not started'?'; '+t.status:'')+')');
+      });
+      L.push('');
+    });
+    return {subject:'Tank Schedule: '+G.map(function(g){return g.name}).join(', '),body:L.join('\n').replace(/\s+$/,'')};
+  }
+  function openEmail(){
+    var m=buildMail(), to='';
+    try{to=localStorage.getItem('lts-mail-to')||''}catch(e){}
+    var h='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h3 id="mtitle">Email the schedule</h3>';
+    h+='<label>To<input class="field" id="m-to" type="text" inputmode="email" autocomplete="email" placeholder="name@company.com, name2@company.com" value="'+esc(to)+'"></label>';
+    h+='<label>Subject<input class="field" id="m-sub" value="'+esc(m.subject)+'"></label>';
+    h+='<label>Message<textarea class="field" id="m-body" rows="12">'+esc(m.body)+'</textarea></label>';
+    h+='<div class="hint">Open email app, Gmail or Outlook web start a new message with the text above. Email cannot attach files automatically, so download the Excel Gantt and attach it. Gmail and Outlook web fit the whole list; the desktop email app may shorten it.</div>';
+    h+='<div class="acts"><button class="btn primary" type="button" id="mailOpen">Open email app</button><button class="btn" type="button" id="mailGmail">Gmail</button><button class="btn" type="button" id="mailOutlook">Outlook web</button></div><div class="acts"><button class="btn" type="button" id="mailXlsx">Download Excel</button><button class="btn" type="button" id="mailCopy">Copy text</button><span class="sp"></span><button class="btn" type="button" data-close="1">Close</button></div></div>';
+    var el=$('modal');el.innerHTML=h;el.hidden=false;el.dataset.id='';
+    setTimeout(function(){$('m-to').focus()},0);
+  }
+  function mailOpen(kind){
+    var to=$('m-to').value.trim(), sub=$('m-sub').value, body=$('m-body').value;
+    try{localStorage.setItem('lts-mail-to',to)}catch(e){}
+    var list=to.split(/[,;\s]+/).filter(Boolean);
+    var web=kind==='gmail'||kind==='outlook', max=web?7500:1900;
+    function mk(b){
+      var e=encodeURIComponent;
+      if(kind==='gmail') return 'https://mail.google.com/mail/?view=cm&fs=1&to='+e(list.join(','))+'&su='+e(sub)+'&body='+e(b);
+      if(kind==='outlook') return 'https://outlook.office.com/mail/deeplink/compose?to='+e(list.join(';'))+'&subject='+e(sub)+'&body='+e(b);
+      return 'mailto:'+list.map(e).join(',')+'?subject='+e(sub)+'&body='+e(b);
+    }
+    var cut=false, url=mk(body);
+    while(url.length>max&&body.length>200){cut=true;var i=body.lastIndexOf('\n',Math.floor(body.length*.9));body=body.slice(0,i>0?i:Math.floor(body.length*.9));url=mk(body+'\n...')}
+    if(cut) url=mk(body+'\n... (list shortened, use Copy text for the full list)');
+    if(web){window.open(url,'_blank','noopener')}
+    else{var a=document.createElement('a');a.href=url;document.body.appendChild(a);a.click();a.remove()}
+    toast(cut?'Opened a new message. The list was shortened to fit, use Copy text for all of it.':'Opened a new message');
+  }
+  function mailCopy(){
+    var ta=$('m-body'), txt=ta.value;
+    function fallback(){ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Copied':'Select the text and copy it')}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast('Copied')},fallback)}else fallback();
+  }
+
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,[data-tanks]');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,#emailBtn,#mailOpen,#mailGmail,#mailOutlook,#mailCopy,#mailXlsx,[data-tanks]');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -762,6 +820,12 @@ td.c{white-space:nowrap}
     if(t.dataset.close){closeModal();return}
     if(t.id==='exportBtn'){exportCsv();return}
     if(t.id==='xlsxBtn'){exportXlsx();return}
+    if(t.id==='emailBtn'){openEmail();return}
+    if(t.id==='mailOpen'){mailOpen();return}
+    if(t.id==='mailGmail'){mailOpen('gmail');return}
+    if(t.id==='mailOutlook'){mailOpen('outlook');return}
+    if(t.id==='mailCopy'){mailCopy();return}
+    if(t.id==='mailXlsx'){exportXlsx();return}
     if(t.id==='bApply'){bulk(false);return}
     if(t.id==='bClear'){bulk(true);return}
     if(t.id==='tanksBtn'||t.dataset.tanks){openTanks(t.dataset.tanks);return}
