@@ -152,7 +152,7 @@ select.field{padding-right:4px}
 
 /* tasks table */
 .tscroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:760px}
+table{border-collapse:collapse;width:100%;min-width:900px}
 th{font:600 12px var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:9px 10px;border-bottom:1px solid var(--line2);background:var(--surface);white-space:nowrap}
 td{padding:7px 10px;border-top:1px solid var(--line);vertical-align:middle}
 tr.g td{background:var(--surface2);font:600 14px var(--font-head);letter-spacing:.03em;padding:8px 10px}
@@ -293,7 +293,7 @@ td.c{white-space:nowrap}
       var s=toDay(t.start); if(isNaN(s)) return;
       var dur=(typeof t.duration==='number'&&t.duration>0)?t.duration:null;
       var d={id:t.id,tank:t.tank||'Unassigned',name:t.name||'(untitled)',notes:t.notes||'',status:STATUSES.indexOf(t.status)>=0?t.status:'Not started',order:typeof t.order==='number'?t.order:0,
-             s:s,dur:dur,vis:dur||1,last:s+(dur?Math.ceil(dur):1)-1,endX:s+(dur||1)};
+             s:s,dur:dur,day:dur?Math.ceil(dur):null,night:dur?Math.floor(dur):null,vis:dur||1,last:s+(dur?Math.ceil(dur):1)-1,endX:s+(dur||1)};
       out.push(d);
     });
     return out;
@@ -318,6 +318,7 @@ td.c{white-space:nowrap}
     var prog=D.filter(function(t){return t.status==='In progress'}).length;
     var todo=total-done-prog;
     var tbc=D.filter(function(t){return !t.dur});
+    var sd=0,sn=0;D.forEach(function(t){if(t.dur){sd+=t.day;sn+=t.night}});
     var first=Math.min.apply(null,D.map(function(t){return t.s}));
     var last=Math.max.apply(null,D.map(function(t){return t.last}));
     var span=last-first+1;
@@ -330,6 +331,7 @@ td.c{white-space:nowrap}
     h+='<div class="panel kpi"><span class="l">Tasks done</span><span class="v num">'+done+' <small>of '+total+'</small></span><div class="stack" aria-hidden="true"><span class="s-done" style="width:'+(done/total*100)+'%"></span><span class="s-prog" style="width:'+(prog/total*100)+'%"></span></div><span class="s">'+prog+' in progress, '+todo+' not started</span></div>';
     h+='<div class="panel kpi"><span class="l">Programme window</span><span class="v num">'+fmtS(first)+' to '+fmtS(last)+'</span><span class="s">'+plural(span,'day')+' in total. '+win+'</span></div>';
     h+='<div class="panel kpi"><span class="l">Tanks</span><span class="v num">'+G.length+'</span><span class="s">'+G.map(function(g){return esc(g.name)}).join(', ')+'</span></div>';
+    h+='<div class="panel kpi"><span class="l">Shifts</span><span class="v num">'+sd+' <small>day</small> \u00b7 '+sn+' <small>night</small></span><span class="s">Worked out from task durations</span></div>';
     h+='<div class="panel kpi'+(tbc.length?' flag':'')+'"><span class="l">Duration not set</span><span class="v num">'+tbc.length+'</span><span class="s">'+(tbc.length?'Shown as 1-day markers on the Gantt':'Every task has a duration')+'</span></div>';
     h+='</div>';
 
@@ -337,12 +339,12 @@ td.c{white-space:nowrap}
     G.forEach(function(g){
       var gd=g.tasks.filter(function(t){return t.status==='Done'}).length, gp=g.tasks.filter(function(t){return t.status==='In progress'}).length;
       var gs=Math.min.apply(null,g.tasks.map(function(t){return t.s})), ge=Math.max.apply(null,g.tasks.map(function(t){return t.last}));
-      var gt=g.tasks.filter(function(t){return !t.dur}).length;
+      var gt=g.tasks.filter(function(t){return !t.dur}).length, gsd=0, gsn=0;g.tasks.forEach(function(t){if(t.dur){gsd+=t.day;gsn+=t.night}});
       var win0=Math.min(first,td), win1=Math.max(last,td), w=win1-win0+1;
       var left=(gs-win0)/w*100, width=(ge-gs+1)/w*100, tl=(td-win0+.5)/w*100;
       h+='<div class="panel tankcard c'+g.ci+'">';
       h+='<div class="t"><span class="sw"></span>'+esc(g.name)+'</div>';
-      h+='<div class="meta num"><span>'+plural(g.tasks.length,'task')+'</span><span>'+fmtS(gs)+' to '+fmtS(ge)+'</span>'+(gt?'<span>'+gt+' without duration</span>':'')+'</div>';
+      h+='<div class="meta num"><span>'+plural(g.tasks.length,'task')+'</span><span>'+fmtS(gs)+' to '+fmtS(ge)+'</span><span>'+gsd+' day / '+gsn+' night shifts</span>'+(gt?'<span>'+gt+' without duration</span>':'')+'</div>';
       h+='<div class="stack" aria-label="Progress"><span class="s-done" style="width:'+(gd/g.tasks.length*100)+'%"></span><span class="s-prog" style="width:'+(gp/g.tasks.length*100)+'%"></span></div>';
       h+='<div class="legend num"><span><i class="s-done"></i>'+gd+' done</span><span><i class="s-prog"></i>'+gp+' in progress</span><span><i class="s-todo"></i>'+(g.tasks.length-gd-gp)+' not started</span></div>';
       h+='<div class="mini" aria-hidden="true"><b style="left:'+left+'%;width:'+Math.max(width,1)+'%"></b><u style="left:'+tl+'%"></u></div>';
@@ -417,8 +419,8 @@ td.c{white-space:nowrap}
       g.tasks.forEach(function(t){
         var cls='bar'+(t.dur?'':' tbc')+(t.status==='In progress'?' prog':'')+(t.status==='Done'?' done':'');
         var left=(t.s-minS)*dw, w=Math.max(t.vis*dw-2,6);
-        var txt=!t.dur?(w>=30?'TBC':''):(w>=34?numFmt(t.dur)+' d':'');
-        var tip=t.name+'\n'+fmt(t.s)+(t.dur?' to '+fmt(t.last)+' ('+numFmt(t.dur)+' days)':' (duration not set)')+'\n'+t.status;
+        var txt=!t.dur?(w>=30?'TBC':''):(w>=34?numFmt(t.dur)+' d'+(w>=104?' \u00b7 '+t.day+'D / '+t.night+'N':''):'');
+        var tip=t.name+'\n'+fmt(t.s)+(t.dur?' to '+fmt(t.last)+' ('+numFmt(t.dur)+' days, '+t.day+' day / '+t.night+' night shifts)':' (duration not set)')+'\n'+t.status;
         h+='<div class="row c'+g.ci+'"><button class="lab" type="button" data-edit="'+esc(t.id)+'" title="'+esc(t.name)+'"><span class="dot '+(t.status==='Done'?'d':t.status==='In progress'?'p':'')+'"></span><span class="t">'+esc(t.name)+'</span></button><div class="cells" style="width:'+W+'px"><button type="button" class="'+cls+'" data-edit="'+esc(t.id)+'" style="left:'+left+'px;width:'+w+'px" title="'+esc(tip)+'">'+txt+'</button></div></div>';
       });
     });
@@ -436,24 +438,25 @@ td.c{white-space:nowrap}
     h+='<select class="field" id="fstatus" aria-label="Filter by status"><option value="all">All statuses</option>'+STATUSES.map(function(s){return '<option'+(v.status===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select>';
     h+='<span class="sp"></span><button class="btn" type="button" id="exportBtn">Export CSV</button><button class="btn" type="button" id="xlsxBtn">Download Excel</button></div>';
     if(!D.length) return h+emptyView();
-    h+='<div class="panel tscroll"><table><thead><tr><th>Order</th><th>Task</th><th>Duration</th><th>Start</th><th>Finish</th><th>Status</th><th></th></tr></thead><tbody>';
+    h+='<div class="panel tscroll"><table><thead><tr><th>Order</th><th>Task</th><th>Duration</th><th>Day shifts</th><th>Night shifts</th><th>Start</th><th>Finish</th><th>Status</th><th></th></tr></thead><tbody>';
     var any=false;
     G.forEach(function(g){
       if(v.tank!=='all'&&v.tank!==g.name) return;
       var rows=g.tasks.filter(function(t){return (v.status==='all'||t.status===v.status)&&(!q||(t.name+' '+t.notes).toLowerCase().indexOf(q)>=0)});
       if(!rows.length) return; any=true;
-      h+='<tr class="g c'+g.ci+'"><td colspan="7"><span class="sw" style="display:inline-block;margin-right:8px;vertical-align:-1px"></span>'+esc(g.name)+' <span class="hint">'+plural(g.tasks.length,'task')+'</span></td></tr>';
+      h+='<tr class="g c'+g.ci+'"><td colspan="9"><span class="sw" style="display:inline-block;margin-right:8px;vertical-align:-1px"></span>'+esc(g.name)+' <span class="hint">'+plural(g.tasks.length,'task')+'</span></td></tr>';
       rows.forEach(function(t){
         var idx=g.tasks.indexOf(t);
         h+='<tr><td class="c"><span class="mv"><button type="button" data-mv="up" data-id="'+esc(t.id)+'" aria-label="Move up"'+(idx===0||!S.canWrite?' disabled':'')+'>&#9650;</button><button type="button" data-mv="down" data-id="'+esc(t.id)+'" aria-label="Move down"'+(idx===g.tasks.length-1||!S.canWrite?' disabled':'')+'>&#9660;</button></span></td>';
         h+='<td class="nm">'+esc(t.name)+(t.notes?'<div class="hint">'+esc(t.notes)+'</div>':'')+'</td>';
         h+='<td class="c num">'+(t.dur?numFmt(t.dur)+' d':'<span class="tbc-t">Not set</span>')+'</td>';
+        h+='<td class="c num">'+(t.dur?t.day:'')+'</td><td class="c num">'+(t.dur?t.night:'')+'</td>';
         h+='<td class="c num">'+fmt(t.s)+'</td><td class="c num">'+fmt(t.last)+'</td>';
         h+='<td class="c"><select class="stsel" data-status="'+esc(t.id)+'" aria-label="Status of '+esc(t.name)+'"'+(S.canWrite?'':' disabled')+'>'+STATUSES.map(function(s){return '<option'+(t.status===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select></td>';
         h+='<td class="c"><button class="btn sm" type="button" data-edit="'+esc(t.id)+'">'+(S.canWrite?'Edit':'View')+'</button></td></tr>';
       });
     });
-    if(!any) h+='<tr><td colspan="7" class="empty">No tasks match these filters.</td></tr>';
+    if(!any) h+='<tr><td colspan="9" class="empty">No tasks match these filters.</td></tr>';
     h+='</tbody></table></div>';
     return h;
   }
@@ -511,7 +514,7 @@ td.c{white-space:nowrap}
     var m=$('modal');m.innerHTML=h;m.hidden=false;m.dataset.id=id||'';
     function fin(){
       var s=toDay($('f-start').value), d=parseFloat($('f-dur').value);
-      $('f-fin').textContent=isNaN(s)?'':(d>0?'Finishes '+fmt(s+Math.ceil(d)-1):'No duration set: shows as a 1-day marker on '+fmt(s));
+      $('f-fin').textContent=isNaN(s)?'':(d>0?'Finishes '+fmt(s+Math.ceil(d)-1)+'. Day shifts: '+Math.ceil(d)+', night shifts: '+Math.floor(d)+'.':'No duration set: shows as a 1-day marker on '+fmt(s));
     }
     $('f-start').addEventListener('input',fin);$('f-dur').addEventListener('input',fin);fin();
     setTimeout(function(){var f=$('f-name');if(f)f.focus()},0);
@@ -551,8 +554,8 @@ td.c{white-space:nowrap}
   function exportCsv(){
     var D=derive(), G=groups(D);
     function q(s){s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-    var rows=[['Tank','Task','Duration (days)','Start','Finish','Status','Notes']];
-    G.forEach(function(g){g.tasks.forEach(function(t){rows.push([t.tank,t.name,t.dur||'',iso(t.s),t.dur?iso(t.last):'',t.status,t.notes])})});
+    var rows=[['Tank','Task','Duration (days)','Day shifts','Night shifts','Start','Finish','Status','Notes']];
+    G.forEach(function(g){g.tasks.forEach(function(t){rows.push([t.tank,t.name,t.dur||'',t.dur?t.day:'',t.dur?t.night:'',iso(t.s),t.dur?iso(t.last):'',t.status,t.notes])})});
     var csv=rows.map(function(r){return r.map(q).join(',')}).join('\r\n');
     window.claude.use('downloads').then(function(dl){
       if(!dl){toast('Downloads are not available here');return}
@@ -572,15 +575,15 @@ td.c{white-space:nowrap}
     if(!D.length){toast('No tasks to export');return}
     toast('Preparing Excel file');
     loadExcelJS().then(function(EX){
-      var minS=Math.min.apply(null,D.map(function(t){return t.s}))-1, maxS=Math.max.apply(null,D.map(function(t){return t.last}))+2, n=maxS-minS+1, FIX=6;
+      var minS=Math.min.apply(null,D.map(function(t){return t.s}))-1, maxS=Math.max.apply(null,D.map(function(t){return t.last}))+2, n=maxS-minS+1, FIX=8;
       var wb=new EX.Workbook(), ws=wb.addWorksheet('Gantt',{views:[{state:'frozen',xSplit:FIX,ySplit:3}]});
       function fill(c,hex){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+hex}}}
       var line={style:'thin',color:{argb:'FFDCE1EA'}}, bd={top:line,left:line,bottom:line,right:line};
       var longest=Math.max.apply(null,D.map(function(t){return t.name.length}));
-      [8,Math.min(70,Math.max(30,longest+2)),10,13,13,13].forEach(function(w,i){ws.getColumn(i+1).width=w});
+      [8,Math.min(70,Math.max(30,longest+2)),10,9,9,13,13,13].forEach(function(w,i){ws.getColumn(i+1).width=w});
       for(var k=0;k<n;k++) ws.getColumn(FIX+1+k).width=3.4;
       // header
-      ['Tank','Task','Duration (days)','Start','Finish','Status'].forEach(function(t,i){var c=ws.getCell(3,i+1);c.value=t});
+      ['Tank','Task','Duration (days)','Day shift','Night shift','Start','Finish','Status'].forEach(function(t,i){var c=ws.getCell(3,i+1);c.value=t});
       var i0=0;
       while(i0<n){var d0=new Date((minS+i0)*DAY),mo=d0.getUTCMonth(),c0=0;
         while(i0+c0<n&&new Date((minS+i0+c0)*DAY).getUTCMonth()===mo)c0++;
@@ -600,9 +603,9 @@ td.c{white-space:nowrap}
         ws.getCell(row,1).value=g.name;ws.getCell(row,1).font={bold:true,color:{argb:'FF1F2A44'}};
         row++;
         g.tasks.forEach(function(t){
-          var v=[g.name,t.name,t.dur||'',new Date(t.s*DAY),new Date(t.last*DAY),t.status];
+          var v=[g.name,t.name,t.dur||'',{formula:'IF(ISNUMBER(C'+row+'),ROUNDUP(C'+row+',0),"")',result:t.dur?t.day:''},{formula:'IF(ISNUMBER(C'+row+'),INT(C'+row+'),"")',result:t.dur?t.night:''},new Date(t.s*DAY),new Date(t.last*DAY),t.status];
           v.forEach(function(x,i){var c=ws.getCell(row,i+1);c.value=x;c.border=bd;c.font={size:10};
-            if(i===3||i===4)c.numFmt='ddd d mmm';if(i>=2)c.alignment={horizontal:'center'}});
+            if(i===5||i===6)c.numFmt='ddd d mmm';if(i>=2)c.alignment={horizontal:'center'}});
           var col=t.status==='Done'?mixW(base,.55):(t.dur?base:mixW(base,.7));
           for(var k=0;k<n;k++){var day=minS+k,c=ws.getCell(row,FIX+1+k);c.border=bd;
             var wd=new Date(day*DAY).getUTCDay();
@@ -620,9 +623,9 @@ td.c{white-space:nowrap}
       ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
       // plain task list sheet
       var ts=wb.addWorksheet('Tasks',{views:[{state:'frozen',ySplit:1}]});
-      ts.columns=[{header:'Tank',width:10},{header:'Task',width:Math.min(70,longest+2)},{header:'Duration (days)',width:15},{header:'Start',width:14},{header:'Finish',width:14},{header:'Status',width:14},{header:'Notes',width:40}];
+      ts.columns=[{header:'Tank',width:10},{header:'Task',width:Math.min(70,longest+2)},{header:'Duration (days)',width:15},{header:'Day shift',width:11},{header:'Night shift',width:11},{header:'Start',width:14},{header:'Finish',width:14},{header:'Status',width:14},{header:'Notes',width:40}];
       ts.getRow(1).eachCell(function(c){fill(c,'1F2A44');c.font={bold:true,color:{argb:'FFFFFFFF'}}});
-      G.forEach(function(g){g.tasks.forEach(function(t){var r=ts.addRow([g.name,t.name,t.dur||null,new Date(t.s*DAY),new Date(t.last*DAY),t.status,t.notes]);r.getCell(4).numFmt='ddd d mmm yyyy';r.getCell(5).numFmt='ddd d mmm yyyy'})});
+      G.forEach(function(g){g.tasks.forEach(function(t){var r=ts.addRow([g.name,t.name,t.dur||null,null,null,new Date(t.s*DAY),new Date(t.last*DAY),t.status,t.notes]);var rn=r.number;r.getCell(4).value={formula:'IF(ISNUMBER(C'+rn+'),ROUNDUP(C'+rn+',0),"")',result:t.dur?t.day:''};r.getCell(5).value={formula:'IF(ISNUMBER(C'+rn+'),INT(C'+rn+'),"")',result:t.dur?t.night:''};r.getCell(6).numFmt='ddd d mmm yyyy';r.getCell(7).numFmt='ddd d mmm yyyy'})});
       return wb.xlsx.writeBuffer();
     }).then(function(buf){
       return window.claude.use('downloads').then(function(dl){
