@@ -54,6 +54,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:hover{color:var(--fg)}
 
+.bulk{padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:12px}
+.bulkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.bulkgrid label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.bulkgrid .field{color:var(--fg);width:100%}
+.tsel{min-width:84px;border-radius:6px}
 .bar-top .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 .bar-top .btn:hover{background:rgba(255,255,255,.12)}
 .bar-top .btn.primary{background:#fff;color:var(--brand);border-color:#fff}
@@ -210,6 +215,7 @@ td.c{white-space:nowrap}
       <button class="tab" role="tab" data-tab="dashboard" id="tab-dashboard">Dashboard</button>
       <button class="tab" role="tab" data-tab="gantt" id="tab-gantt">Gantt chart</button>
       <button class="tab" role="tab" data-tab="tasks" id="tab-tasks">Tasks</button>
+      <button class="tab" role="tab" data-tab="shifts" id="tab-shifts">Shift hours</button>
     </div>
   </div>
 </div>
@@ -227,8 +233,8 @@ td.c{white-space:nowrap}
   var BASE='https://zhfufkmvvigppecnhsgn.supabase.co/rest/v1/tasks';
   var KEY='sb_publishable_tQmLQxrvq4H3VGTLrdxR8g_Ueec4zuu';
   function hdr(extra){var h={apikey:KEY,'Content-Type':'application/json'};for(var k in extra)h[k]=extra[k];return h}
-  function toDoc(r){return {tank:r.tank,name:r.name,duration:r.duration==null?null:Number(r.duration),start:r.start_date,status:r.status,order:Number(r.sort_order),notes:r.notes||''}}
-  function toRow(id,d){return {id:id,tank:d.tank,name:d.name,duration:(typeof d.duration==='number'&&d.duration>0)?d.duration:null,start_date:d.start,status:d.status,sort_order:d.order,notes:d.notes||''}}
+  function toDoc(r){return {dayShifts:r.day_shifts==null?null:Number(r.day_shifts),nightShifts:r.night_shifts==null?null:Number(r.night_shifts),dayIn:r.day_in||null,dayOut:r.day_out||null,nightIn:r.night_in||null,nightOut:r.night_out||null,tank:r.tank,name:r.name,duration:r.duration==null?null:Number(r.duration),start:r.start_date,status:r.status,order:Number(r.sort_order),notes:r.notes||''}}
+  function toRow(id,d){return {day_shifts:typeof d.dayShifts==='number'?d.dayShifts:null,night_shifts:typeof d.nightShifts==='number'?d.nightShifts:null,day_in:d.dayIn||null,day_out:d.dayOut||null,night_in:d.nightIn||null,night_out:d.nightOut||null,id:id,tank:d.tank,name:d.name,duration:(typeof d.duration==='number'&&d.duration>0)?d.duration:null,start_date:d.start,status:d.status,sort_order:d.order,notes:d.notes||''}}
   var rows={}, subs=[], last='';
   function snap(){return {docs:Object.keys(rows).map(function(id){return {id:id,data:function(){return Object.assign({},rows[id])}}})}}
   function emit(){subs.forEach(function(s){s.next(snap())})}
@@ -286,14 +292,26 @@ td.c{white-space:nowrap}
   var toastT;
   function toast(m){var t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},3500)}
 
+  // ---------- shift hours ----------
+  function pad(n){return (n<10?'0':'')+n}
+  var DAY_OPTS=[],NIGHT_OPTS=[];
+  for(var hh=6;hh<=18;hh++)DAY_OPTS.push(pad(hh)+':00');
+  for(var h2=18;h2<=30;h2++)NIGHT_OPTS.push(pad(h2%24)+':00');
+  function tH(x){return x?parseInt(x.slice(0,2),10)+(parseInt(x.slice(3,5),10)||0)/60:null}
+  function span(a,b){return (a&&b)?(tH(b)-tH(a)+24)%24:null}
+  function timeOpts(list,val){return '<option value="">Not set</option>'+list.map(function(o){return '<option'+(val===o?' selected':'')+'>'+o+'</option>'}).join('')}
+
   // ---------- derived data ----------
   function derive(){
     var out=[];
     S.tasks.forEach(function(t){
       var s=toDay(t.start); if(isNaN(s)) return;
       var dur=(typeof t.duration==='number'&&t.duration>0)?t.duration:null;
+      var dOv=typeof t.dayShifts==='number', nOv=typeof t.nightShifts==='number';
+      var dd=dOv?t.dayShifts:(dur?Math.ceil(dur):null), nn=nOv?t.nightShifts:(dur?Math.floor(dur):null);
       var d={id:t.id,tank:t.tank||'Unassigned',name:t.name||'(untitled)',notes:t.notes||'',status:STATUSES.indexOf(t.status)>=0?t.status:'Not started',order:typeof t.order==='number'?t.order:0,
-             s:s,dur:dur,day:dur?Math.ceil(dur):null,night:dur?Math.floor(dur):null,vis:dur||1,last:s+(dur?Math.ceil(dur):1)-1,endX:s+(dur||1)};
+             s:s,dur:dur,day:dd,night:nn,dayAuto:!dOv,nightAuto:!nOv,dayIn:t.dayIn||'',dayOut:t.dayOut||'',nightIn:t.nightIn||'',nightOut:t.nightOut||'',dayHrs:span(t.dayIn,t.dayOut),nightHrs:span(t.nightIn,t.nightOut),vis:dur||1,last:s+(dur?Math.ceil(dur):1)-1,endX:s+(dur||1)};
+      d.hours=(d.dayHrs==null&&d.nightHrs==null)?null:(d.day||0)*(d.dayHrs||0)+(d.night||0)*(d.nightHrs||0);
       out.push(d);
     });
     return out;
@@ -318,7 +336,7 @@ td.c{white-space:nowrap}
     var prog=D.filter(function(t){return t.status==='In progress'}).length;
     var todo=total-done-prog;
     var tbc=D.filter(function(t){return !t.dur});
-    var sd=0,sn=0;D.forEach(function(t){if(t.dur){sd+=t.day;sn+=t.night}});
+    var sd=0,sn=0;var sh=0,shSet=false;D.forEach(function(t){sd+=t.day||0;sn+=t.night||0;if(t.hours!=null){sh+=t.hours;shSet=true}});
     var first=Math.min.apply(null,D.map(function(t){return t.s}));
     var last=Math.max.apply(null,D.map(function(t){return t.last}));
     var span=last-first+1;
@@ -331,7 +349,7 @@ td.c{white-space:nowrap}
     h+='<div class="panel kpi"><span class="l">Tasks done</span><span class="v num">'+done+' <small>of '+total+'</small></span><div class="stack" aria-hidden="true"><span class="s-done" style="width:'+(done/total*100)+'%"></span><span class="s-prog" style="width:'+(prog/total*100)+'%"></span></div><span class="s">'+prog+' in progress, '+todo+' not started</span></div>';
     h+='<div class="panel kpi"><span class="l">Programme window</span><span class="v num">'+fmtS(first)+' to '+fmtS(last)+'</span><span class="s">'+plural(span,'day')+' in total. '+win+'</span></div>';
     h+='<div class="panel kpi"><span class="l">Tanks</span><span class="v num">'+G.length+'</span><span class="s">'+G.map(function(g){return esc(g.name)}).join(', ')+'</span></div>';
-    h+='<div class="panel kpi"><span class="l">Shifts</span><span class="v num">'+sd+' <small>day</small> \u00b7 '+sn+' <small>night</small></span><span class="s">Worked out from task durations</span></div>';
+    h+='<div class="panel kpi"><span class="l">Shifts</span><span class="v num">'+sd+' <small>day</small> \u00b7 '+sn+' <small>night</small></span><span class="s">'+(shSet?numFmt(sh)+' shift hours set':'Worked out from task durations')+'</span></div>';
     h+='<div class="panel kpi'+(tbc.length?' flag':'')+'"><span class="l">Duration not set</span><span class="v num">'+tbc.length+'</span><span class="s">'+(tbc.length?'Shown as 1-day markers on the Gantt':'Every task has a duration')+'</span></div>';
     h+='</div>';
 
@@ -339,7 +357,7 @@ td.c{white-space:nowrap}
     G.forEach(function(g){
       var gd=g.tasks.filter(function(t){return t.status==='Done'}).length, gp=g.tasks.filter(function(t){return t.status==='In progress'}).length;
       var gs=Math.min.apply(null,g.tasks.map(function(t){return t.s})), ge=Math.max.apply(null,g.tasks.map(function(t){return t.last}));
-      var gt=g.tasks.filter(function(t){return !t.dur}).length, gsd=0, gsn=0;g.tasks.forEach(function(t){if(t.dur){gsd+=t.day;gsn+=t.night}});
+      var gt=g.tasks.filter(function(t){return !t.dur}).length, gsd=0, gsn=0;g.tasks.forEach(function(t){gsd+=t.day||0;gsn+=t.night||0});
       var win0=Math.min(first,td), win1=Math.max(last,td), w=win1-win0+1;
       var left=(gs-win0)/w*100, width=(ge-gs+1)/w*100, tl=(td-win0+.5)/w*100;
       h+='<div class="panel tankcard c'+g.ci+'">';
@@ -430,6 +448,48 @@ td.c{white-space:nowrap}
     return h;
   }
 
+  function renderShifts(D,G){
+    if(!D.length) return emptyView();
+    var tot=0,any=false,dsh=0,nsh=0;
+    D.forEach(function(t){dsh+=t.day||0;nsh+=t.night||0;if(t.hours!=null){tot+=t.hours;any=true}});
+    var ro=S.canWrite?'':' disabled';
+    var h='<div class="panel bulk"><h2 style="margin:0">Set shift hours for many tasks</h2><div class="bulkgrid">';
+    h+='<label>Tank<select class="field" id="b-tank"'+ro+'><option value="all">All tanks</option>'+G.map(function(g){return '<option value="'+esc(g.name)+'">'+esc(g.name)+'</option>'}).join('')+'</select></label>';
+    function sel(id,list,def){return '<select class="field" id="'+id+'"'+ro+'><option value="">Leave as is</option>'+list.map(function(o){return '<option'+(o===def?' selected':'')+'>'+o+'</option>'}).join('')+'</select>'}
+    h+='<label>Day in'+sel('b-din',DAY_OPTS,'06:00')+'</label><label>Day out'+sel('b-dout',DAY_OPTS,'18:00')+'</label><label>Night in'+sel('b-nin',NIGHT_OPTS,'18:00')+'</label><label>Night out'+sel('b-nout',NIGHT_OPTS,'06:00')+'</label></div>';
+    h+='<div class="acts"><button class="btn primary" type="button" id="bApply"'+ro+'>Apply to tasks</button><button class="btn" type="button" id="bClear"'+ro+'>Clear hours</button><span class="hint">Day hours go to tasks that have day shifts, night hours to tasks that have night shifts.</span></div></div>';
+    h+='<div class="hint num" style="margin:0 0 10px">'+dsh+' day shifts and '+nsh+' night shifts in total. '+(any?numFmt(tot)+' shift hours set.':'No shift hours set yet.')+'</div>';
+    h+='<div class="panel tscroll"><table><thead><tr><th>Task</th><th>Day shifts</th><th>Day in</th><th>Day out</th><th>Night shifts</th><th>Night in</th><th>Night out</th><th>Total hours</th></tr></thead><tbody>';
+    G.forEach(function(g){
+      h+='<tr class="g c'+g.ci+'"><td colspan="8"><span class="sw" style="display:inline-block;margin-right:8px;vertical-align:-1px"></span>'+esc(g.name)+'</td></tr>';
+      g.tasks.forEach(function(t){
+        function ts(f,list){return '<td class="c"><select class="stsel tsel" data-shift="'+esc(t.id)+'" data-f="'+f+'" aria-label="'+f+' for '+esc(t.name)+'"'+ro+'>'+timeOpts(list,t[f])+'</select></td>'}
+        h+='<tr><td class="nm">'+esc(t.name)+'<div class="hint num">'+fmt(t.s)+' to '+fmt(t.last)+'</div></td>';
+        h+='<td class="c num">'+(t.day==null?'':t.day)+'</td>'+ts('dayIn',DAY_OPTS)+ts('dayOut',DAY_OPTS);
+        h+='<td class="c num">'+(t.night==null?'':t.night)+'</td>'+ts('nightIn',NIGHT_OPTS)+ts('nightOut',NIGHT_OPTS);
+        h+='<td class="c num"><b>'+(t.hours==null?'':numFmt(t.hours)+' h')+'</b></td></tr>';
+      });
+    });
+    h+='</tbody></table></div>';
+    return h;
+  }
+  function bulk(clear){
+    var scope=$('b-tank').value, v={dayIn:$('b-din').value,dayOut:$('b-dout').value,nightIn:$('b-nin').value,nightOut:$('b-nout').value};
+    var jobs=[];
+    derive().forEach(function(t){
+      if(scope!=='all'&&t.tank!==scope) return;
+      var d=clean(raw(t.id)), ch=false;
+      if(clear){['dayIn','dayOut','nightIn','nightOut'].forEach(function(k){if(d[k]){d[k]=null;ch=true}})}
+      else{
+        if(t.day>0){if(v.dayIn){d.dayIn=v.dayIn;ch=true}if(v.dayOut){d.dayOut=v.dayOut;ch=true}}
+        if(t.night>0){if(v.nightIn){d.nightIn=v.nightIn;ch=true}if(v.nightOut){d.nightOut=v.nightOut;ch=true}}
+      }
+      if(ch) jobs.push(save(t.id,d));
+    });
+    if(!jobs.length){toast('Nothing to change');return}
+    Promise.all(jobs).then(function(){toast(clear?'Shift hours cleared':'Shift hours applied to '+plural(jobs.length,'task'))},function(){});
+  }
+
   function renderTasks(D,G){
     var v=S.v, q=v.q.toLowerCase();
     var h='<div class="toolbar">';
@@ -450,7 +510,7 @@ td.c{white-space:nowrap}
         h+='<tr><td class="c"><span class="mv"><button type="button" data-mv="up" data-id="'+esc(t.id)+'" aria-label="Move up"'+(idx===0||!S.canWrite?' disabled':'')+'>&#9650;</button><button type="button" data-mv="down" data-id="'+esc(t.id)+'" aria-label="Move down"'+(idx===g.tasks.length-1||!S.canWrite?' disabled':'')+'>&#9660;</button></span></td>';
         h+='<td class="nm">'+esc(t.name)+(t.notes?'<div class="hint">'+esc(t.notes)+'</div>':'')+'</td>';
         h+='<td class="c num">'+(t.dur?numFmt(t.dur)+' d':'<span class="tbc-t">Not set</span>')+'</td>';
-        h+='<td class="c num">'+(t.dur?t.day:'')+'</td><td class="c num">'+(t.dur?t.night:'')+'</td>';
+        h+='<td class="c num">'+(t.day==null?'':t.day)+'</td><td class="c num">'+(t.night==null?'':t.night)+'</td>';
         h+='<td class="c num">'+fmt(t.s)+'</td><td class="c num">'+fmt(t.last)+'</td>';
         h+='<td class="c"><select class="stsel" data-status="'+esc(t.id)+'" aria-label="Status of '+esc(t.name)+'"'+(S.canWrite?'':' disabled')+'>'+STATUSES.map(function(s){return '<option'+(t.status===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select></td>';
         h+='<td class="c"><button class="btn sm" type="button" data-edit="'+esc(t.id)+'">'+(S.canWrite?'Edit':'View')+'</button></td></tr>';
@@ -469,7 +529,7 @@ td.c{white-space:nowrap}
     document.querySelectorAll('.tab').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===S.tab))});
     if(!S.loaded){view.innerHTML='<div class="panel empty"><b>Loading schedule</b>Fetching tasks.</div>';return}
     var D=derive(), G=groups(D);
-    view.innerHTML=S.tab==='gantt'?renderGantt(D,G):S.tab==='tasks'?renderTasks(D,G):renderDashboard(D,G);
+    view.innerHTML=S.tab==='gantt'?renderGantt(D,G):S.tab==='tasks'?renderTasks(D,G):S.tab==='shifts'?renderShifts(D,G):renderDashboard(D,G);
     view.setAttribute('aria-labelledby','tab-'+S.tab);
     $('addBtn').disabled=!S.canWrite;$('tanksBtn').disabled=!S.canWrite;
     $('sub').textContent=G.map(function(g){return g.name}).join(' \u00b7 ')||'Works programme';
@@ -485,7 +545,7 @@ td.c{white-space:nowrap}
     return S.db.collection('tasks').doc(id).set(data).catch(function(e){toast('Could not save: '+((e&&e.message)||'try again'));throw e});
   }
   function raw(id){for(var i=0;i<S.tasks.length;i++)if(S.tasks[i].id===id)return S.tasks[i]}
-  function clean(t){return {tank:t.tank,name:t.name,duration:(typeof t.duration==='number'&&t.duration>0)?t.duration:null,start:t.start,status:t.status,order:t.order,notes:t.notes||''}}
+  function clean(t){return {dayShifts:(typeof t.dayShifts==='number')?t.dayShifts:null,nightShifts:(typeof t.nightShifts==='number')?t.nightShifts:null,dayIn:t.dayIn||null,dayOut:t.dayOut||null,nightIn:t.nightIn||null,nightOut:t.nightOut||null,tank:t.tank,name:t.name,duration:(typeof t.duration==='number'&&t.duration>0)?t.duration:null,start:t.start,status:t.status,order:t.order,notes:t.notes||''}}
 
   function openModal(id,tank){
     var t=id?raw(id):null, ro=!S.canWrite;
@@ -505,6 +565,10 @@ td.c{white-space:nowrap}
     h+='<div class="two"><label>Start date<input class="field" id="f-start" type="date" required value="'+esc(c.start)+'"'+(ro?' disabled':'')+'></label>';
     h+='<label>Duration in days<input class="field" id="f-dur" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Not set" value="'+(c.duration?c.duration:'')+'"'+(ro?' disabled':'')+'></label></div>';
     h+='<div class="hint num" id="f-fin"></div>';
+    h+='<div class="two"><label>Day shifts<input class="field" id="f-dsh" type="number" min="0" step="1" inputmode="numeric" placeholder="Auto" value="'+(typeof c.dayShifts==='number'?c.dayShifts:'')+'"'+(ro?' disabled':'')+'></label><label>Night shifts<input class="field" id="f-nsh" type="number" min="0" step="1" inputmode="numeric" placeholder="Auto" value="'+(typeof c.nightShifts==='number'?c.nightShifts:'')+'"'+(ro?' disabled':'')+'></label></div>';
+    h+='<div class="hint">Leave shifts blank to work them out from the duration.</div>';
+    h+='<h4>Shift hours</h4><div class="two"><label>Day in<select class="field" id="f-din"'+(ro?' disabled':'')+'>'+timeOpts(DAY_OPTS,c.dayIn)+'</select></label><label>Day out<select class="field" id="f-dout"'+(ro?' disabled':'')+'>'+timeOpts(DAY_OPTS,c.dayOut)+'</select></label></div>';
+    h+='<div class="two"><label>Night in<select class="field" id="f-nin"'+(ro?' disabled':'')+'>'+timeOpts(NIGHT_OPTS,c.nightIn)+'</select></label><label>Night out<select class="field" id="f-nout"'+(ro?' disabled':'')+'>'+timeOpts(NIGHT_OPTS,c.nightOut)+'</select></label></div>';
     h+='<label>Notes<textarea class="field" id="f-notes" rows="2"'+(ro?' disabled':'')+'>'+esc(c.notes||'')+'</textarea></label>';
     h+='<div class="acts">';
     if(!ro) h+='<button class="btn primary" type="submit">'+(t?'Save changes':'Add task')+'</button>';
@@ -514,16 +578,16 @@ td.c{white-space:nowrap}
     var m=$('modal');m.innerHTML=h;m.hidden=false;m.dataset.id=id||'';
     function fin(){
       var s=toDay($('f-start').value), d=parseFloat($('f-dur').value);
-      $('f-fin').textContent=isNaN(s)?'':(d>0?'Finishes '+fmt(s+Math.ceil(d)-1)+'. Day shifts: '+Math.ceil(d)+', night shifts: '+Math.floor(d)+'.':'No duration set: shows as a 1-day marker on '+fmt(s));
+      $('f-fin').textContent=isNaN(s)?'':(d>0?'Finishes '+fmt(s+Math.ceil(d)-1)+'. Day shifts: '+(isNaN(parseFloat($('f-dsh').value))?Math.ceil(d):parseFloat($('f-dsh').value))+', night shifts: '+(isNaN(parseFloat($('f-nsh').value))?Math.floor(d):parseFloat($('f-nsh').value))+'.':'No duration set: shows as a 1-day marker on '+fmt(s));
     }
-    $('f-start').addEventListener('input',fin);$('f-dur').addEventListener('input',fin);fin();
+    $('f-start').addEventListener('input',fin);$('f-dur').addEventListener('input',fin);$('f-dsh').addEventListener('input',fin);$('f-nsh').addEventListener('input',fin);fin();
     setTimeout(function(){var f=$('f-name');if(f)f.focus()},0);
     $('tform').addEventListener('submit',function(ev){
       ev.preventDefault(); if(ro) return;
       var name=$('f-name').value.trim(), tk=$('f-tank').value.trim(), st=$('f-start').value;
       if(!name||!tk||isNaN(toDay(st))){toast('Add a task name, tank and start date');return}
       var d=parseFloat($('f-dur').value);
-      var data=clean({tank:tk,name:name,duration:isNaN(d)?null:d,start:st,status:$('f-status').value,notes:$('f-notes').value.trim(),order:t?t.order:0});
+      var data=clean({tank:tk,name:name,duration:isNaN(d)?null:d,start:st,status:$('f-status').value,notes:$('f-notes').value.trim(),order:t?t.order:0,dayShifts:numOrNull('f-dsh'),nightShifts:numOrNull('f-nsh'),dayIn:$('f-din').value,dayOut:$('f-dout').value,nightIn:$('f-nin').value,nightOut:$('f-nout').value});
       if(!t){
         var mates=S.tasks.filter(function(x){return x.tank===tk}), all=S.tasks;
         data.order=mates.length?Math.max.apply(null,mates.map(function(x){return x.order||0}))+0.5:(all.length?Math.max.apply(null,all.map(function(x){return x.order||0}))+1:1);
@@ -537,6 +601,7 @@ td.c{white-space:nowrap}
       S.db.collection('tasks').doc(t.id).delete().then(function(){closeModal();toast('Task deleted')},function(e){toast('Could not delete: '+((e&&e.message)||'try again'))});
     });
   }
+  function numOrNull(id){var v=parseFloat($(id).value);return isNaN(v)||v<0?null:v}
   function closeModal(){var m=$('modal');m.hidden=true;m.innerHTML='';if(S.loaded)render()}
 
   function move(id,dir){
@@ -554,8 +619,8 @@ td.c{white-space:nowrap}
   function exportCsv(){
     var D=derive(), G=groups(D);
     function q(s){s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-    var rows=[['Tank','Task','Duration (days)','Day shifts','Night shifts','Start','Finish','Status','Notes']];
-    G.forEach(function(g){g.tasks.forEach(function(t){rows.push([t.tank,t.name,t.dur||'',t.dur?t.day:'',t.dur?t.night:'',iso(t.s),t.dur?iso(t.last):'',t.status,t.notes])})});
+    var rows=[['Tank','Task','Duration (days)','Day shifts','Night shifts','Day in','Day out','Night in','Night out','Total hours','Start','Finish','Status','Notes']];
+    G.forEach(function(g){g.tasks.forEach(function(t){rows.push([t.tank,t.name,t.dur||'',t.day==null?'':t.day,t.night==null?'':t.night,t.dayIn,t.dayOut,t.nightIn,t.nightOut,t.hours==null?'':t.hours,iso(t.s),t.dur?iso(t.last):'',t.status,t.notes])})});
     var csv=rows.map(function(r){return r.map(q).join(',')}).join('\r\n');
     window.claude.use('downloads').then(function(dl){
       if(!dl){toast('Downloads are not available here');return}
@@ -575,15 +640,15 @@ td.c{white-space:nowrap}
     if(!D.length){toast('No tasks to export');return}
     toast('Preparing Excel file');
     loadExcelJS().then(function(EX){
-      var minS=Math.min.apply(null,D.map(function(t){return t.s}))-1, maxS=Math.max.apply(null,D.map(function(t){return t.last}))+2, n=maxS-minS+1, FIX=8;
+      var minS=Math.min.apply(null,D.map(function(t){return t.s}))-1, maxS=Math.max.apply(null,D.map(function(t){return t.last}))+2, n=maxS-minS+1, FIX=12;
       var wb=new EX.Workbook(), ws=wb.addWorksheet('Gantt',{views:[{state:'frozen',xSplit:FIX,ySplit:3}]});
       function fill(c,hex){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+hex}}}
       var line={style:'thin',color:{argb:'FFDCE1EA'}}, bd={top:line,left:line,bottom:line,right:line};
       var longest=Math.max.apply(null,D.map(function(t){return t.name.length}));
-      [8,Math.min(70,Math.max(30,longest+2)),10,9,9,13,13,13].forEach(function(w,i){ws.getColumn(i+1).width=w});
+      [8,Math.min(70,Math.max(30,longest+2)),10,9,8,8,9,8,8,13,13,13].forEach(function(w,i){ws.getColumn(i+1).width=w});
       for(var k=0;k<n;k++) ws.getColumn(FIX+1+k).width=3.4;
       // header
-      ['Tank','Task','Duration (days)','Day shift','Night shift','Start','Finish','Status'].forEach(function(t,i){var c=ws.getCell(3,i+1);c.value=t});
+      ['Tank','Task','Duration (days)','Day shift','Day in','Day out','Night shift','Night in','Night out','Start','Finish','Status'].forEach(function(t,i){var c=ws.getCell(3,i+1);c.value=t});
       var i0=0;
       while(i0<n){var d0=new Date((minS+i0)*DAY),mo=d0.getUTCMonth(),c0=0;
         while(i0+c0<n&&new Date((minS+i0+c0)*DAY).getUTCMonth()===mo)c0++;
@@ -603,9 +668,10 @@ td.c{white-space:nowrap}
         ws.getCell(row,1).value=g.name;ws.getCell(row,1).font={bold:true,color:{argb:'FF1F2A44'}};
         row++;
         g.tasks.forEach(function(t){
-          var v=[g.name,t.name,t.dur||'',{formula:'IF(ISNUMBER(C'+row+'),ROUNDUP(C'+row+',0),"")',result:t.dur?t.day:''},{formula:'IF(ISNUMBER(C'+row+'),INT(C'+row+'),"")',result:t.dur?t.night:''},new Date(t.s*DAY),new Date(t.last*DAY),t.status];
+          var dayF=t.dayAuto?{formula:'IF(ISNUMBER(C'+row+'),ROUNDUP(C'+row+',0),"")',result:t.day==null?'':t.day}:(t.day==null?'':t.day), nightF=t.nightAuto?{formula:'IF(ISNUMBER(C'+row+'),INT(C'+row+'),"")',result:t.night==null?'':t.night}:(t.night==null?'':t.night);
+          var v=[g.name,t.name,t.dur||'',dayF,t.dayIn||'',t.dayOut||'',nightF,t.nightIn||'',t.nightOut||'',new Date(t.s*DAY),new Date(t.last*DAY),t.status];
           v.forEach(function(x,i){var c=ws.getCell(row,i+1);c.value=x;c.border=bd;c.font={size:10};
-            if(i===5||i===6)c.numFmt='ddd d mmm';if(i>=2)c.alignment={horizontal:'center'}});
+            if(i===9||i===10)c.numFmt='ddd d mmm';if(i>=2)c.alignment={horizontal:'center'}});
           var col=t.status==='Done'?mixW(base,.55):(t.dur?base:mixW(base,.7));
           for(var k=0;k<n;k++){var day=minS+k,c=ws.getCell(row,FIX+1+k);c.border=bd;
             var wd=new Date(day*DAY).getUTCDay();
@@ -623,9 +689,9 @@ td.c{white-space:nowrap}
       ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
       // plain task list sheet
       var ts=wb.addWorksheet('Tasks',{views:[{state:'frozen',ySplit:1}]});
-      ts.columns=[{header:'Tank',width:10},{header:'Task',width:Math.min(70,longest+2)},{header:'Duration (days)',width:15},{header:'Day shift',width:11},{header:'Night shift',width:11},{header:'Start',width:14},{header:'Finish',width:14},{header:'Status',width:14},{header:'Notes',width:40}];
+      ts.columns=[{header:'Tank',width:10},{header:'Task',width:Math.min(70,longest+2)},{header:'Duration (days)',width:15},{header:'Day shifts',width:11},{header:'Night shifts',width:12},{header:'Day in',width:9},{header:'Day out',width:9},{header:'Night in',width:9},{header:'Night out',width:10},{header:'Total hours',width:12},{header:'Start',width:14},{header:'Finish',width:14},{header:'Status',width:14},{header:'Notes',width:40}];
       ts.getRow(1).eachCell(function(c){fill(c,'1F2A44');c.font={bold:true,color:{argb:'FFFFFFFF'}}});
-      G.forEach(function(g){g.tasks.forEach(function(t){var r=ts.addRow([g.name,t.name,t.dur||null,null,null,new Date(t.s*DAY),new Date(t.last*DAY),t.status,t.notes]);var rn=r.number;r.getCell(4).value={formula:'IF(ISNUMBER(C'+rn+'),ROUNDUP(C'+rn+',0),"")',result:t.dur?t.day:''};r.getCell(5).value={formula:'IF(ISNUMBER(C'+rn+'),INT(C'+rn+'),"")',result:t.dur?t.night:''};r.getCell(6).numFmt='ddd d mmm yyyy';r.getCell(7).numFmt='ddd d mmm yyyy'})});
+      G.forEach(function(g){g.tasks.forEach(function(t){var r=ts.addRow([g.name,t.name,t.dur||null,null,null,t.dayIn||null,t.dayOut||null,t.nightIn||null,t.nightOut||null,t.hours==null?null:t.hours,new Date(t.s*DAY),new Date(t.last*DAY),t.status,t.notes]);var rn=r.number;r.getCell(4).value=t.dayAuto?{formula:'IF(ISNUMBER(C'+rn+'),ROUNDUP(C'+rn+',0),"")',result:t.day==null?'':t.day}:(t.day==null?null:t.day);r.getCell(5).value=t.nightAuto?{formula:'IF(ISNUMBER(C'+rn+'),INT(C'+rn+'),"")',result:t.night==null?'':t.night}:(t.night==null?null:t.night);r.getCell(11).numFmt='ddd d mmm yyyy';r.getCell(12).numFmt='ddd d mmm yyyy'})});
       return wb.xlsx.writeBuffer();
     }).then(function(buf){
       return window.claude.use('downloads').then(function(dl){
@@ -682,7 +748,7 @@ td.c{white-space:nowrap}
 
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,[data-tanks]');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,[data-tanks]');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -696,19 +762,22 @@ td.c{white-space:nowrap}
     if(t.dataset.close){closeModal();return}
     if(t.id==='exportBtn'){exportCsv();return}
     if(t.id==='xlsxBtn'){exportXlsx();return}
+    if(t.id==='bApply'){bulk(false);return}
+    if(t.id==='bClear'){bulk(true);return}
     if(t.id==='tanksBtn'||t.dataset.tanks){openTanks(t.dataset.tanks);return}
     if(t.id==='addBtn'){openModal(null);return}
   });
   document.addEventListener('change',function(ev){
     var e=ev.target;
     if(e.dataset&&e.dataset.status){var t=raw(e.dataset.status);if(!t)return;var d=clean(t);d.status=e.value;save(t.id,d).catch(function(){render()});return}
+    if(e.dataset&&e.dataset.shift){var t2=raw(e.dataset.shift);if(!t2)return;var d2=clean(t2);d2[e.dataset.f]=e.value||null;save(t2.id,d2).catch(function(){render()});return}
     if(e.id==='ftank'){S.v.tank=e.value;lsSet();render()}
     if(e.id==='fstatus'){S.v.status=e.value;lsSet();render()}
   });
   document.addEventListener('input',function(ev){if(ev.target.id==='q'){S.v.q=ev.target.value;render()}});
   $('modal').addEventListener('mousedown',function(ev){if(ev.target===$('modal'))closeModal()});
   document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&!$('modal').hidden)closeModal()});
-  function route(){var h=(location.hash||'').replace('#','');S.tab=['dashboard','gantt','tasks'].indexOf(h)>=0?h:'dashboard';S.keepScroll=false;render()}
+  function route(){var h=(location.hash||'').replace('#','');S.tab=['dashboard','gantt','tasks','shifts'].indexOf(h)>=0?h:'dashboard';S.keepScroll=false;render()}
   window.addEventListener('hashchange',route);
 
   // ---------- boot ----------
