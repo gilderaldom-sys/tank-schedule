@@ -802,17 +802,19 @@ td.c{white-space:nowrap}
     h+='<div class="acts"><button class="btn primary" type="button" id="mailMake">Create images</button><span class="hint" id="m-st"></span></div>';
     h+='<div class="shots" id="m-shots"></div>';
     h+='<h4>2. Send</h4><div class="hint">Opening a new message copies the first image for you. Press Ctrl+V (Cmd+V on Mac) in the message to paste it. Email links cannot attach files, so for more images use Copy image or Download PNG on each one.</div>';
-    h+='<div class="acts"><button class="btn primary" type="button" id="mailOpen">Open email app</button><button class="btn" type="button" id="mailGmail">Gmail</button><button class="btn" type="button" id="mailOutlook">Outlook web</button><span class="sp"></span><button class="btn" type="button" id="mailXlsx">Download Excel</button><button class="btn" type="button" data-close="1">Close</button></div></div>';
+    h+='<div class="acts"><button class="btn primary" type="button" id="mailSend">Send now with images attached</button><span class="hint" id="m-send-st"></span></div><div class="hint">Or open your own email app (paste the image yourself):</div><div class="acts"><button class="btn" type="button" id="mailOpen">Open email app</button><button class="btn" type="button" id="mailGmail">Gmail</button><button class="btn" type="button" id="mailOutlook">Outlook web</button><span class="sp"></span><button class="btn" type="button" id="mailXlsx">Download Excel</button><button class="btn" type="button" data-close="1">Close</button></div></div>';
     var el=$('modal');el.innerHTML=h;el.hidden=false;el.dataset.id='';
     setTimeout(function(){$('m-to').focus()},0);
   }
   function mailMake(){
+    return mailMake2()}
+  function mailMake2(){
     var picks=[].slice.call(document.querySelectorAll('.m-pick')).filter(function(x){return x.checked}).map(function(x){return x.value});
     if(!picks.length){toast('Choose at least one screen');return}
     var st=$('m-st'), btn=$('mailMake'), combine=$('m-comb').checked&&picks.length>1;
     btn.disabled=true;st.textContent='Creating images...';
     var cans=[];
-    loadH2C().then(function(h2c){
+    return loadH2C().then(function(h2c){
       var p=Promise.resolve();
       picks.forEach(function(k){p=p.then(function(){st.textContent='Creating '+screenLabel(k)+'...';return snapOne(h2c,k)}).then(function(c){cans.push({key:k,name:screenLabel(k),canvas:c})})});
       return p;
@@ -842,6 +844,24 @@ td.c{white-space:nowrap}
     var name='Tank Schedule - '+x.name.replace(/[^A-Za-z0-9 ]/g,'').trim()+'.png';
     window.claude.use('downloads').then(function(dl){return dl?dl.save({filename:name,data:x.blob}):null}).then(function(){toast('Saved '+name)},function(e){if(e&&e.code!=='declined')toast('Could not save the image')});
   }
+  function blobB64(b){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(b)})}
+  function mailSend(){
+    var to=$('m-to').value.split(/[,;\s]+/).filter(Boolean), st=$('m-send-st'), btn=$('mailSend');
+    if(!to.length){toast('Enter an email address first');$('m-to').focus();return}
+    try{localStorage.setItem('lts-mail-to',to.join(', '))}catch(e){}
+    btn.disabled=true;st.textContent='Preparing images...';
+    var ready=(S.shots&&S.shots.length)?Promise.resolve():mailMake();
+    ready.then(function(){
+      if(!S.shots||!S.shots.length) throw new Error('No images were created');
+      return Promise.all(S.shots.map(function(x){return blobB64(x.blob).then(function(c){return {filename:'Tank Schedule - '+x.name.replace(/[^A-Za-z0-9 ]/g,'').trim()+'.png',content:c}})}));
+    }).then(function(images){
+      st.textContent='Sending...';
+      return fetch('https://zhfufkmvvigppecnhsgn.supabase.co/functions/v1/send-schedule',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_tQmLQxrvq4H3VGTLrdxR8g_Ueec4zuu'},body:JSON.stringify({to:to,subject:$('m-sub').value,text:$('m-body').value,images:images})});
+    }).then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error||('Send failed ('+r.status+')'));return j})})
+    .then(function(){st.textContent='';toast('Email sent to '+to.join(', '))})
+    .catch(function(e){st.textContent='';toast('Not sent: '+((e&&e.message)||'try again'))})
+    .then(function(){btn.disabled=false});
+  }
   function mailOpen(kind){
     if(!S.shots||!S.shots.length){toast('Create the images first');return}
     var to=$('m-to').value.trim(), sub=$('m-sub').value, body=$('m-body').value;
@@ -857,7 +877,7 @@ td.c{white-space:nowrap}
 
   // ---------- events ----------
   document.addEventListener('click',function(ev){
-    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,#emailBtn,#mailOpen,#mailGmail,#mailOutlook,#mailMake,#mailXlsx,[data-copy],[data-dl],[data-tanks]');
+    var t=ev.target.closest('[data-tab],[data-edit],[data-add-tank],[data-zoom],[data-range],[data-jump],[data-mv],[data-close],#exportBtn,#xlsxBtn,#addBtn,#tanksBtn,#bApply,#bClear,#emailBtn,#mailOpen,#mailGmail,#mailOutlook,#mailMake,#mailSend,#mailXlsx,[data-copy],[data-dl],[data-tanks]');
     if(!t) return;
     if(t.dataset.tab){location.hash=t.dataset.tab;return}
     if(t.dataset.edit){openModal(t.dataset.edit);return}
@@ -876,6 +896,7 @@ td.c{white-space:nowrap}
     if(t.id==='mailGmail'){mailOpen('gmail');return}
     if(t.id==='mailOutlook'){mailOpen('outlook');return}
     if(t.id==='mailMake'){mailMake();return}
+    if(t.id==='mailSend'){mailSend();return}
     if(t.dataset.copy!==undefined){copyShot(+t.dataset.copy);return}
     if(t.dataset.dl!==undefined){dlShot(+t.dataset.dl);return}
     if(t.id==='mailXlsx'){exportXlsx();return}
