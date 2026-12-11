@@ -12,7 +12,7 @@
   --c1:#2F6FDE; --c2:#13866F; --c3:#8A5CD6; --c4:#C2570C; --c5:#0E7490; --c6:#BE185D; --bar-fg:#FFFFFF;
   --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-head:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
-  --lw:210px;
+  --lw:210px; --brand:#1F2A44;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#11161F; --surface:#1A212D; --surface2:#232C3B; --fg:#E6EAF2; --muted:#97A2B8; --line:#2C3647; --line2:#3B475C;
@@ -31,14 +31,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 
-.bar-top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--surface)}
+.bar-top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--brand);border-bottom:1px solid rgba(255,255,255,.12)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--brand)}
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-block:12px}
-.head h1{margin:0;font:600 22px/1.1 var(--font-head);letter-spacing:.01em;text-wrap:balance}
-.head .sub{color:var(--muted);font-size:12.5px}
+.head h1{margin:0;font:600 22px/1.1 var(--font-head);letter-spacing:.01em;text-wrap:balance;color:#fff}
+.head .sub{color:rgba(255,255,255,.72);font-size:12.5px}
+.logo{height:40px;width:auto;display:block;flex:none}
 .titles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
-.sync{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sync{font-size:12px;color:rgba(255,255,255,.78);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--line2)}
 .sync.live i{background:var(--good)} .sync.ro i{background:var(--warn)} .sync.err i{background:var(--bad)}
 .btn{border:1px solid var(--line2);background:var(--surface);border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:500;line-height:1.2}
@@ -52,6 +53,15 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;white-space:nowrap}
 .tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:hover{color:var(--fg)}
+
+.bar-top .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.bar-top .btn:hover{background:rgba(255,255,255,.12)}
+.bar-top .btn.primary{background:#fff;color:var(--brand);border-color:#fff}
+.bar-top .btn.primary:hover{background:#fff;opacity:.9}
+.bar-top .tab{color:rgba(255,255,255,.66)}
+.bar-top .tab:hover{color:#fff}
+.bar-top .tab[aria-selected="true"]{color:#fff;border-bottom-color:#fff}
+.bar-top :focus-visible{outline-color:#fff}
 
 main{padding-block:20px 48px}
 h2{font:600 15px/1.2 var(--font-head);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
@@ -177,6 +187,7 @@ td.c{white-space:nowrap}
 @media (max-width:640px){
   :root{--lw:140px}
   .head h1{font-size:19px}
+  .logo{height:30px}
   .two{grid-template-columns:1fr}
   .grid2{grid-template-columns:1fr}
 }
@@ -186,6 +197,7 @@ td.c{white-space:nowrap}
 <div class="bar-top">
   <div class="wrap">
     <div class="head">
+      <img class="logo" src="logo.png" alt="McElligotts 70 years" width="140" height="40">
       <div class="titles">
         <h1>Tank Schedule</h1>
         <div class="sub" id="sub">Works programme</div>
